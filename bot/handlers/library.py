@@ -86,6 +86,9 @@ async def _send_card(
 
 @router.message(F.text == BTN_LIBRARY)
 async def on_library_button(message: Message, session: dict[str, Any]) -> None:
+    if session.get("flow") == "inventory":
+        session.pop("inv", None)
+        session["flow"] = "idle"
     session.pop("library_back", None)
     session.pop("library_search_results", None)
     if session.get("flow") == "library_search":

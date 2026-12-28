@@ -17,6 +17,17 @@ from bot.handlers.prompts import (
 
 async def apply_back(message: Message, session: dict[str, Any]) -> bool:
     flow = session.get("flow", "idle")
+    if flow == "inventory":
+        from bot.handlers.inventory import home
+        if session.get("inv", {}).get("mode") or session.get("inv", {}).get("place") is not None:
+            await home(message, session)
+        else:
+            from bot.handlers.helpers import reset_session
+            from bot.keyboards import main_menu_reply
+            reset_session(session)
+            await message.answer("Главное меню", reply_markup=main_menu_reply())
+        return True
+
     if flow == "idle":
         await message.answer("Сейчас нечего откатывать — вы в главном меню.")
         return True

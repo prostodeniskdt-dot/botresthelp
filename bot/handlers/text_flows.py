@@ -10,6 +10,7 @@ from bot.content import (
     CLOSING_PHOTO_ITEMS,
     CLOSING_TEXT_PROMPTS,
 )
+from bot.handlers.inventory import handle_text as inventory_text
 from bot.handlers.constants import MENU_BUTTONS
 from bot.handlers.library import handle_library_search
 from bot.handlers.ttk import handle_ttk_search
@@ -38,6 +39,10 @@ async def on_text(message: Message, session: dict[str, Any]) -> None:
 
     if text in MENU_BUTTONS:
         await handle_menu_press(message, session, text)
+        return
+
+    if session.get("flow") == "inventory":
+        await inventory_text(message, session, text)
         return
 
     if await handle_library_search(message, session, text):

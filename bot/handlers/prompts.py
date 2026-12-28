@@ -122,6 +122,9 @@ async def send_write_off_prompt(message: Message, session: dict[str, Any]) -> No
 
 async def send_resume_notice(message: Message, session: dict[str, Any]) -> None:
     flow = session.get("flow", "idle")
+    if flow == "inventory":
+        from bot.handlers.inventory import home
+        return await home(message, session)
     if flow == "idle":
         return
     await message.answer(

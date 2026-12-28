@@ -1,6 +1,7 @@
 from bot.content import (
     BTN_CLOSING,
     BTN_INVOICES,
+    BTN_INVENTORY,
     BTN_LIBRARY,
     BTN_LINE,
     BTN_MOVE,
@@ -14,6 +15,7 @@ MENU_BUTTONS = {
     BTN_CLOSING,
     BTN_LINE,
     BTN_TTK,
+    BTN_INVENTORY,
     BTN_LIBRARY,
     BTN_INVOICES,
     BTN_MOVE,
@@ -21,6 +23,7 @@ MENU_BUTTONS = {
 }
 
 FLOW_MENU_MAP: dict[str, str] = {
+    BTN_INVENTORY: "inventory",
     BTN_OPENING: "opening",
     BTN_CLOSING: "closing",
     BTN_LINE: "line",
@@ -32,6 +35,7 @@ FLOW_MENU_MAP: dict[str, str] = {
 }
 
 CURRENT_FLOW_GROUP: dict[str, str | None] = {
+    "inventory": "inventory",
     "idle": None,
     "opening": "opening",
     "closing_photo": "closing",

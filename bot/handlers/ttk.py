@@ -75,6 +75,9 @@ async def _send_card(
 
 @router.message(F.text == BTN_TTK)
 async def on_ttk_button(message: Message, session: dict[str, Any]) -> None:
+    if session.get("flow") == "inventory":
+        session.pop("inv", None)
+        session["flow"] = "idle"
     session.pop("ttk_back", None)
     session.pop("ttk_search_results", None)
     if session.get("flow") == "ttk_search":

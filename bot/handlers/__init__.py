@@ -1,5 +1,6 @@
 from aiogram import Router
 
+from bot.handlers.inventory import router as inventory_router
 from bot.handlers.admin import router as admin_router
 from bot.handlers.callbacks import router as callbacks_router
 from bot.handlers.errors import router as errors_router
@@ -15,6 +16,7 @@ def setup_router() -> Router:
     r.include_router(errors_router)
     r.include_router(admin_router)
     r.include_router(menu_router)
+    r.include_router(inventory_router)
     r.include_router(library_router)
     r.include_router(ttk_router)
     r.include_router(callbacks_router)

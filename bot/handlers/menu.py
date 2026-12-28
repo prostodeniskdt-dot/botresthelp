@@ -7,6 +7,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import CallbackQuery, Message
 
 from bot.content import BTN_BACK, MSG_MAIN_MENU_HINT
+from bot.handlers.inventory import home as inventory_home
 from bot.handlers.back_flow import apply_back
 from bot.handlers.helpers import (
     current_flow_group,
@@ -126,6 +127,9 @@ async def handle_menu_press(message: Message, session: dict[str, Any], text: str
 
     cur = current_flow_group(session)
     if session.get("flow") == "idle" or cur is None:
+        if req == "inventory":
+            await inventory_home(message, session)
+            return True
         if req == "opening":
             await begin_opening(message, session)
         elif req == "closing":
@@ -143,6 +147,9 @@ async def handle_menu_press(message: Message, session: dict[str, Any], text: str
         return True
 
     if cur == req:
+        if req == "inventory":
+            await inventory_home(message, session)
+            return True
         if req == "opening":
             await send_opening_prompt(message, session)
         elif req == "closing":
@@ -181,7 +188,9 @@ async def on_switch_yes(callback: CallbackQuery, session: dict[str, Any]) -> Non
     action = callback.data.split(":", 1)[1]
     session["pending_switch"] = None
     reset_session(session)
-    if action == "opening":
+    if action == "inventory":
+        await inventory_home(callback.message, session)
+    elif action == "opening":
         await begin_opening(callback.message, session)
     elif action == "closing":
         await begin_closing(callback.message, session)

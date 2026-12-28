@@ -11,3 +11,4 @@ data/shift_reminders.json
 data/backups/
 *.log
 app-logs-*.txt
+data/inventory.sqlite3*

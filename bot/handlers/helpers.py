@@ -19,6 +19,7 @@ def reset_session(session: dict[str, Any]) -> None:
 
 def flow_label(flow: str) -> str:
     return {
+        "inventory": "подсчёт остатков",
         "opening": "чек-лист открытия",
         "closing_photo": "чек-лист закрытия (фото)",
         "closing_text": "чек-лист закрытия (текст)",

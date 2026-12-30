@@ -30,7 +30,9 @@ class Screen:
         self.admin = admin
         self.panel = state.get("admin_panel", False)
 
-    async def show(self, text, buttons, *, edit=False, **state):
+    async def show(
+        self, text, buttons, *, edit=False, parse_mode=None, photo=None, **state
+    ):
         token = secrets.token_hex(6)
         state.update(
             admin_panel=self.panel,
@@ -38,21 +40,35 @@ class Screen:
             actions=[key for key, _ in buttons],
             venue=self.bar,
         )
-        markup = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [InlineKeyboardButton(text=title, callback_data=f"bar:{token}:{i}")]
-                for i, (_, title) in enumerate(buttons)
-            ]
-        )
+        keyboard = []
+        for i, (action, title) in enumerate(buttons):
+            button = InlineKeyboardButton(text=title, callback_data=f"bar:{token}:{i}")
+            if (
+                i
+                and action.startswith("tab:")
+                and buttons[i - 1][0].startswith("tab:")
+                and len(keyboard[-1]) == 1
+                and len(title) + len(keyboard[-1][0].text) < 29
+            ):
+                keyboard[-1].append(button)
+            else:
+                keyboard.append([button])
+        markup = InlineKeyboardMarkup(inline_keyboard=keyboard)
         v.remember(self.uid, self.bar, state)
+        kwargs = {"reply_markup": markup, "parse_mode": parse_mode}
         if edit:
             try:
-                return await self.m.edit_text(
-                    text, reply_markup=markup, parse_mode=None
-                )
+                if photo and self.m.photo:
+                    return await self.m.edit_caption(caption=text, **kwargs)
+                return await self.m.edit_text(text, **kwargs)
             except TelegramBadRequest:
                 pass
-        await self.m.answer(text, reply_markup=markup, parse_mode=None)
+        if photo:
+            try:
+                return await self.m.answer_photo(photo, caption=text, **kwargs)
+            except TelegramBadRequest:
+                pass
+        return await self.m.answer(text, **kwargs)
 
     async def home(self, note=""):
         from bot.handlers.kep import KEYS

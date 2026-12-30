@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 from aiogram.types import Update
 
@@ -16,6 +17,7 @@ from bot.config import ADMIN_USER_IDS
 from bot.content import BTN_INVENTORY, BTN_LIBRARY, BTN_OPENING, BTN_TTK
 from bot.handlers import kep
 from bot.main import bot, dp
+from bot.renderers.kep_cocktails import TABS, cocktail_views, photo_path
 
 OWNER = next(iter(ADMIN_USER_IDS))
 PACK = {
@@ -75,7 +77,9 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await storage.flush_sessions()
 
-    async def feed(self, uid, text=None, callback=None, doc=False, group=False):
+    async def feed(
+        self, uid, text=None, callback=None, doc=False, group=False, photo=False
+    ):
         self.number += 1
         user = {"id": uid, "first_name": "Сотрудник", "is_bot": False}
         msg = {
@@ -95,6 +99,15 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
                 "file_unique_id": "d",
                 "file_size": 500,
             }
+        if photo:
+            msg["photo"] = [
+                {
+                    "file_id": "cocktail",
+                    "file_unique_id": "c",
+                    "width": 960,
+                    "height": 1280,
+                }
+            ]
         if callback:
             event = {
                 "callback_query": {
@@ -115,14 +128,14 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(self.out)
         return self.out[-1] if self.out else None
 
-    async def press(self, uid, title):
+    async def press(self, uid, title, *, photo=False):
         button = next(
             b
             for row in self.out[-1].reply_markup.inline_keyboard
             for b in row
             if title in b.text
         )
-        return await self.feed(uid, callback=button.callback_data)
+        return await self.feed(uid, callback=button.callback_data, photo=photo)
 
     async def test_bundled_pack(self):
         rows = kep.parse_cards(kep.SEED.read_bytes())
@@ -191,6 +204,74 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
                 db.execute("SELECT body FROM cards WHERE id>0").fetchone()[0],
                 "Ручная правка",
             )
+
+    def test_all_cocktail_views(self):
+        kep.ensure_seed()
+        with venues.database() as db:
+            rows = db.execute("SELECT * FROM cards").fetchall()
+        stories = {r["title"].casefold(): r for r in rows if r["section"] == "stories"}
+        photos = set()
+        for row in rows:
+            if row["section"] not in ("author", "classic"):
+                continue
+            story = stories.get(row["title"].casefold())
+            views = cocktail_views(row, story)
+            self.assertEqual(set(views), set(TABS), row["title"])
+            if row["section"] == "author":
+                self.assertEqual(views, cocktail_views(story, row))
+                path = photo_path(row["title"])
+                self.assertTrue(path.is_file())
+                photos.add(path)
+            for view in views.values():
+                doc = ElementTree.fromstring("<root>" + view + "</root>")
+                self.assertLessEqual(
+                    len("".join(doc.itertext()).encode("utf-16-le")) // 2,
+                    1024 if story else 4096,
+                )
+            for item in row["body"].split("\n\n")[1].splitlines():
+                amount = item.rpartition(" — ")[-1]
+                self.assertIn(f"<b>{amount}</b>", views["recipe"])
+        self.assertEqual(len(photos), 8)
+
+    async def test_classic_library_and_practice(self):
+        kep.ensure_seed()
+        await self.feed(12002, BTN_LIBRARY)
+        await self.press(12002, "Классические коктейли · 82")
+        article = await self.press(12002, "Negroni")
+        self.assertIn("Флоренция", article.text)
+        self.assertNotIn("30 мл", article.text)
+        recipe = await self.press(12002, "ТТК")
+        self.assertEqual(recipe.parse_mode, "HTML")
+        self.assertEqual(recipe.text.count("<b>30 мл</b>"), 3)
+        self.assertNotIn("Флоренция", recipe.text)
+        self.assertIn("Аромат", (await self.press(12002, "Вкус")).text)
+        self.assertIn(
+            "Фраза для гостя", (await self.press(12002, "Как предложить")).text
+        )
+        await self.press(12002, "К списку")
+        await self.press(12002, "По семействам")
+        await self.press(12002, "Аперитивы")
+        self.assertIn("Флоренция", (await self.press(12002, "Negroni")).text)
+        await self.feed(12002, kep.TRAIN)
+        await self.press(12002, "тренировка")
+        question = await self.press(12002, "Negroni")
+        self.assertNotIn("Campari", question.text)
+        self.assertIn("Campari", (await self.press(12002, "Проверить")).text)
+        self.assertIn("Americano", (await self.press(12002, "Следующий")).text)
+
+    async def test_author_photo_and_tabs(self):
+        kep.ensure_seed()
+        await self.feed(12002, BTN_TTK)
+        await self.press(12002, "Авторские")
+        photo = await self.press(12002, "California Aperitivo")
+        self.assertEqual(photo.photo.path.name, "california-aperitivo.png")
+        self.assertIn("Состав", photo.caption)
+        history = await self.press(12002, "История", photo=True)
+        self.assertIn("Beach Boys", history.caption)
+        self.assertEqual(history.__api_method__, "editMessageCaption")
+        await self.feed(12002, BTN_LIBRARY)
+        await self.press(12002, "Коктейли и музыка")
+        self.assertIn("Beach Boys", (await self.press(12002, "CALIFORNIA")).caption)
 
     async def test_isolation(self):
         old = await self.feed(12001, "/start")

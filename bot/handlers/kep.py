@@ -1,10 +1,12 @@
 """КЭП runs entirely in private chat and has no reporting or group destination."""
 
 import json
+from html import escape
 from io import BytesIO
 from pathlib import Path
 
 from aiogram.exceptions import TelegramAPIError
+from aiogram.types import FSInputFile
 
 from bot.content import (
     BTN_BACK,
@@ -15,6 +17,7 @@ from bot.content import (
     BTN_TTK,
 )
 from bot.handlers.venues import MENU, PAGE
+from bot.renderers.kep_cocktails import TABS, cocktail_views, family, photo_path
 from bot.venues import database
 
 TRAIN = "🎓 Обучение"
@@ -63,6 +66,7 @@ SECTIONS = {
     "lib": (
         "📚 Библиотека",
         {
+            "histories": "🍸 Классические коктейли",
             "walls": "🎸 Музыканты на стенах",
             "stories": "🍸 Коктейли и музыка",
             "concept": "💿 Концепция и винил",
@@ -80,8 +84,16 @@ SECTIONS = {
             "decor": "Гарниши",
         },
     ),
-    "train": (TRAIN, {"course": "План обучения", "quiz": "Самопроверка"}),
+    "train": (
+        TRAIN,
+        {
+            "course": "План обучения",
+            "quiz": "Самопроверка",
+            "practice": "🍸 Классика · тренировка",
+        },
+    ),
 }
+ALIASES = {"histories": "classic", "practice": "classic"}
 GROUP = {key: group for group, (_, sections) in SECTIONS.items() for key in sections}
 START = {BTN_LIBRARY: "lib", BTN_TTK: "ttk", TRAIN: "train"}
 START.update({name: kind for kind, (name, _) in LISTS.items()})
@@ -99,6 +111,7 @@ def parse_cards(raw):
         row = tuple(c[k].strip() for k in ("section", "title", "body"))
         if (
             row[0] not in GROUP
+            or row[0] in ALIASES
             or not 1 <= len(row[1]) <= 250
             or not 1 <= len(row[2]) <= 3550
         ):
@@ -220,45 +233,63 @@ def normal(text):
     return " ".join(aliases.get(w, w) for w in words)
 
 
-async def browse(ui, section, page=0, query=""):
+def matches_for(rows, section, query="", style=""):
+    group = GROUP.get(section, section)
+    keys = SECTIONS[group][1] if section == group else [section]
+    sources = {ALIASES.get(k, k) for k in keys}
+    matches = [
+        r
+        for r in rows
+        if r["section"] in sources and (not style or family(r["body"]) == style)
+    ]
+    if query:
+        term = normal(query)
+        matches = [
+            r
+            for r in matches
+            if term in normal(r["title"] + " " + r["body"])
+            or query.casefold() in (r["title"] + " " + r["body"]).casefold()
+        ]
+        matches.sort(key=lambda r: term not in normal(r["title"]))
+    return matches
+
+
+async def browse(ui, section, page=0, query="", style=""):
     group = GROUP.get(section, section)
     name, sections = SECTIONS[group]
     with database() as db:
         rows = db.execute("SELECT * FROM cards ORDER BY id<0 DESC,abs(id)").fetchall()
     if section in SECTIONS and not query:
         buttons = [
-            ("browse:" + k, f"{label} · {sum(r['section'] == k for r in rows)}")
+            (
+                "browse:" + k,
+                f"{label} · {sum(r['section'] == ALIASES.get(k, k) for r in rows)}",
+            )
             for k, label in sections.items()
         ]
         hint = "Напишите название или слово для поиска."
         if ui.admin:
             hint += "\nДля обновления пришлите сюда файл KEP.json."
     else:
-        matches = [
-            r
-            for r in rows
-            if r["section"] in sections and section in (group, r["section"])
-        ]
-        if query:
-            term = normal(query)
-            matches = [
-                r
-                for r in matches
-                if term in normal(r["title"] + " " + r["body"])
-                or query.casefold() in (r["title"] + " " + r["body"]).casefold()
-            ]
-            matches.sort(key=lambda r: normal(query) not in normal(r["title"]))
+        matches = matches_for(rows, section, query, style)
         hint = f"Найдено · {len(matches)}" if query else sections[section]
         buttons = [
             (f"card:{r['id']}", r["title"][:62]) for r in matches[page : page + PAGE]
         ]
+        if style:
+            hint += " · " + style
+            buttons.append(("browse:" + section, "Все коктейли"))
+        elif ALIASES.get(section, section) == "classic" and len(matches) > PAGE:
+            buttons.append(("families", "По семействам"))
+        if section == "practice":
+            hint += "\nВыберите коктейль и вспомните рецепт перед проверкой."
         if not matches:
             hint += "\nКарточек пока нет. Попробуйте другой запрос."
         if page:
             buttons.append((f"page:{page - PAGE}", "← Назад"))
         if page + PAGE < len(matches):
             buttons.append((f"page:{page + PAGE}", "Дальше →"))
-        if ui.admin and section in GROUP:
+        if ui.admin and section in GROUP and section not in ALIASES:
             buttons.append(("write:" + section, "➕ Добавить карточку"))
         buttons.append(("browse:" + group, "К разделам"))
     await ui.show(
@@ -267,17 +298,105 @@ async def browse(ui, section, page=0, query=""):
         section=section,
         page=page,
         query=query,
+        style=style,
     )
 
 
-async def card(ui, key, reveal=False):
+async def families(ui):
+    section = ui.state["section"]
     with database() as db:
-        row = db.execute("SELECT * FROM cards WHERE id=?", (key,)).fetchone()
-        following = db.execute(
-            "SELECT id FROM cards WHERE section='quiz' ORDER BY id<0 DESC,abs(id)"
-        ).fetchall()
+        rows = db.execute(
+            "SELECT body FROM cards WHERE section='classic' ORDER BY id<0 DESC,abs(id)"
+        )
+        styles = list(dict.fromkeys(family(r["body"]) for r in rows))
+    await ui.show(
+        "🍸 Классические коктейли · Выберите семейство",
+        [(f"family:{i}", name[:62]) for i, name in enumerate(styles)]
+        + [("browse:" + section, "Все коктейли"), MENU],
+        section=section,
+        styles=styles,
+    )
+
+
+async def cocktail(ui, row, rows, tab):
+    s = ui.state
+    group = GROUP.get(s["section"], s["section"])
+    partner = None
+    photo = None
+    if row["section"] in ("stories", "author"):
+        other = "author" if row["section"] == "stories" else "stories"
+        partner = next(
+            (
+                r
+                for r in rows
+                if r["section"] == other and normal(r["title"]) == normal(row["title"])
+            ),
+            None,
+        )
+        path = photo_path(row["title"])
+        photo = FSInputFile(path) if path else None
+    views = cocktail_views(row, partner)
+    practice = group == "train" and row["section"] == "classic"
+    if practice:
+        views["recall"] = (
+            f"<b>{escape(row['title'])}</b>\n\nНазовите ингредиенты и дозировки. Какой нужен бокал, лёд и гарнир?\n\nВспомните один факт из истории и опишите вкус гостю в двух словах."
+        )
+    default = "recipe"
+    if practice:
+        default = "recall"
+    elif group == "lib":
+        default = "history"
+    active = tab or default
+    if active not in views:
+        active = next(iter(views))
+    buttons = []
+    for name, label in TABS.items():
+        if name in views and name != active:
+            if active == "recall" and name == "recipe":
+                label = "Проверить рецепт"
+            buttons.append((f"tab:{row['id']}:{name}", label))
+    if practice:
+        deck = [
+            r["id"]
+            for r in matches_for(rows, s["section"], s["query"], s.get("style", ""))
+            if r["section"] == "classic"
+        ]
+        if row["id"] in deck and len(deck) > 1:
+            i = deck.index(row["id"])
+            if s["section"] == "practice":
+                s["page"] = (i // PAGE) * PAGE
+            buttons.append(
+                (
+                    f"next:{deck[(i + 1) % len(deck)]}",
+                    "Следующий коктейль →"
+                    if i + 1 < len(deck)
+                    else "Повторить с начала",
+                )
+            )
+            if active == "recall":
+                views[active] = f"🎓 {i + 1} из {len(deck)}\n\n" + views[active]
+    buttons.extend([("page:" + str(s["page"]), "К списку"), MENU])
+    await ui.show(
+        views[active],
+        buttons,
+        edit=bool(tab),
+        photo=photo,
+        parse_mode="HTML",
+        section=s["section"],
+        page=s["page"],
+        query=s["query"],
+        style=s.get("style", ""),
+    )
+
+
+async def card(ui, key, reveal=False, tab=None):
+    with database() as db:
+        rows = db.execute("SELECT * FROM cards ORDER BY id<0 DESC,abs(id)").fetchall()
+    row = next((r for r in rows if str(r["id"]) == key), None)
     if not row:
         return await ui.home("Список обновился.\n")
+    if row["id"] < 0 and row["section"] in ("classic", "stories", "author", "soft"):
+        return await cocktail(ui, row, rows, tab)
     s = ui.state
     buttons = []
     text = row["title"]
@@ -286,7 +405,7 @@ async def card(ui, key, reveal=False):
     else:
         text += "\n\n" + row["body"]
         if row["section"] == "quiz":
-            ids = [r[0] for r in following]
+            ids = [r["id"] for r in rows if r["section"] == "quiz"]
             i = ids.index(row["id"])
             if i + 1 < len(ids):
                 buttons.append((f"card:{ids[i + 1]}", "Следующий вопрос →"))
@@ -300,6 +419,7 @@ async def card(ui, key, reveal=False):
         section=s["section"],
         page=s["page"],
         query=s["query"],
+        style=s.get("style", ""),
     )
 
 
@@ -333,8 +453,18 @@ async def route(ui, action, text):
             return await checklist(ui, *args)
         if op == "browse":
             return await browse(ui, *args)
+        if op == "families":
+            return await families(ui)
+        if op == "family":
+            return await browse(ui, s["section"], style=s["styles"][int(args[0])])
+        if op == "tab":
+            return await card(ui, args[0], tab=args[1])
+        if op == "next":
+            return await card(ui, args[0], tab="recall")
         if op == "page":
-            return await browse(ui, s["section"], int(args[0]), s["query"])
+            return await browse(
+                ui, s["section"], int(args[0]), s["query"], s.get("style", "")
+            )
         if op in ("card", "answer"):
             return await card(ui, args[0], op == "answer")
         if ui.admin:

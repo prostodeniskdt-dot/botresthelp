@@ -15,7 +15,7 @@ os.environ.setdefault("ADMIN_GROUP_CHAT_ID", "-1")
 from bot import storage, venues
 from bot.config import ADMIN_USER_IDS
 from bot.content import BTN_INVENTORY, BTN_LIBRARY, BTN_OPENING, BTN_TTK
-from bot.handlers import kep
+from bot.handlers import kep, specials
 from bot.main import bot, dp
 from bot.renderers.kep_cocktails import TABS, cocktail_views, photo_path
 
@@ -68,8 +68,10 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
             out.append(method)
             return True
 
+        self.upload = json.dumps(PACK).encode()
+
         async def download(bot, file, destination, **kwargs):
-            destination.write(json.dumps(PACK).encode())
+            destination.write(self.upload)
 
         self.enterContext(patch.object(type(bot), "__call__", send))
         self.enterContext(patch.object(type(bot), "download", download))
@@ -94,7 +96,7 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
         }
         if doc:
             msg["document"] = {
-                "file_name": "KEP.json",
+                "file_name": doc if isinstance(doc, str) else "KEP.json",
                 "file_id": "doc",
                 "file_unique_id": "d",
                 "file_size": 500,
@@ -272,6 +274,110 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
         await self.feed(12002, BTN_LIBRARY)
         await self.press(12002, "Коктейли и музыка")
         self.assertIn("Beach Boys", (await self.press(12002, "CALIFORNIA")).caption)
+
+    async def test_sets_and_doses(self):
+        uid = 12002
+        self.assertNotIn(
+            specials.BUTTON, str((await self.feed(12001, "/menu")).reply_markup)
+        )
+        message = await self.feed(uid, specials.BUTTON)
+        self.assertIn("Vol. 04 · Little Italy", message.text)
+        self.assertNotIn("Загрузить", str(message.reply_markup))
+        a = await self.press(uid, "Garibaldi")
+        self.assertIn("20 мл", a.text)
+        full = await self.press(uid, "Полная порция")
+        self.assertIn("40 мл", full.text)
+        second = await self.press(uid, "Следующий")
+        self.assertIn("71,25 мл", second.text)
+        await self.press(uid, "К сету")
+        await self.press(uid, "Рассчитать")
+        self.assertIn("целое", (await self.feed(uid, "-1")).text)
+        plan = await self.feed(uid, "10")
+        self.assertIn("112,5 мл", plan.text)
+        self.assertIn("10 шт.", plan.text)
+        await self.feed(uid, BTN_TTK)
+        await self.feed(uid, "гарибальди")
+        self.assertIn("Спешл недели", (await self.press(uid, "сет 04")).text)
+        await self.press(uid, "К сету")
+        await self.press(uid, "Все выпуски")
+        archive = await self.press(uid, "Enrosadira")
+        self.assertIn("Архив", archive.text)
+        self.assertNotIn("Сделать спешлом", str(archive.reply_markup))
+
+    async def test_main_menu_recipe_links_to_set(self):
+        kep.ensure_seed()
+        await self.feed(12002, BTN_TTK)
+        results = await self.feed(12002, "Garibaldi")
+        key = next(
+            b.callback_data
+            for row in results.reply_markup.inline_keyboard
+            for b in row
+            if b.text == "Garibaldi"
+        )
+        regular = await self.feed(12002, callback=key)
+        self.assertIn("40 мл", regular.text)
+        mini = await self.press(12002, "Спешл недели · мини")
+        self.assertIn("20 мл", mini.text)
+        self.assertIn("Little Italy", mini.text)
+
+    async def test_set_import(self):
+        from io import BytesIO
+
+        from openpyxl import Workbook
+
+        book = Workbook()
+        sheet = book.active
+        sheet["A1"] = "VOL. 05 — Новая неделя"
+        sheet["A5"] = "01 / История"
+        sheet.append(["Идея", "Порядок подачи"])
+        for i in range(3):
+            sheet.append([f"TRACK 0{i + 1} — Тест {i}"])
+            sheet.append(["История", "Брифинг"])
+            sheet.append(["Ингредиент", "Полная порция", "Мини-порция", "План", "Ед."])
+            sheet.append(["Сок", 60, 30, 300, "мл"])
+            sheet.append(["Жидкая закладка", 60, 30, 300, "мл"])
+            sheet.append(["Приготовление", "Смешать"])
+        sheet.append(["03 / Смена"])
+        sheet.append(["До открытия", "Подготовить станцию"])
+        buf = BytesIO()
+        book.save(buf)
+        self.upload = buf.getvalue()
+        await self.feed(OWNER, "/switch")
+        await self.press(OWNER, "КЭП")
+        await self.feed(OWNER, doc="manual.xlsx")
+        await self.press(OWNER, "Vol. 05")
+        self.assertEqual(specials.catalog()[1], 4)
+        await self.press(OWNER, "Да, опубликовать")
+        self.assertIn("Vol. 05", (await self.feed(12002, specials.BUTTON)).text)
+        self.assertFalse(specials.publish(1, 0))
+        self.upload = b"invalid"
+        error = await self.feed(OWNER, doc="bad.xlsx")
+        self.assertIn("База не изменена", error.text)
+        self.assertEqual(specials.catalog()[1], 5)
+        await self.feed(OWNER, specials.BUTTON)
+        await self.press(OWNER, "Все выпуски")
+        await self.press(OWNER, "La Dolce Vita")
+        await self.press(OWNER, "Сделать спешлом")
+        await self.press(OWNER, "Да, опубликовать")
+        self.assertEqual(specials.catalog()[1], 1)
+
+    async def test_whole_series(self):
+        class Capture:
+            async def show(self, text, buttons, **kwargs):
+                self.text = text
+
+        ui = Capture()
+        for issue in specials.SEED.values():
+            for i, drink in enumerate(issue["drinks"]):
+                for topic in specials.VIEWS:
+                    await specials.detail(ui, issue, 4, topic, i, 0)
+                    self.assertLess(len(ui.text), 4096)
+                    ElementTree.fromstring("<message>" + ui.text + "</message>")
+                    self.assertNotIn("не заполнен", ui.text)
+            for topic in specials.TOPICS:
+                await specials.detail(ui, issue, 4, topic, 0, 0)
+                self.assertLess(len(ui.text), 4096)
+                ElementTree.fromstring("<message>" + ui.text + "</message>")
 
     async def test_isolation(self):
         old = await self.feed(12001, "/start")

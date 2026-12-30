@@ -16,12 +16,15 @@ from bot.content import (
     BTN_OPENING,
     BTN_TTK,
 )
+from bot.handlers import specials
 from bot.handlers.venues import MENU, PAGE
 from bot.renderers.kep_cocktails import TABS, cocktail_views, family, photo_path
+from bot.specials import LIMIT as MANUAL_LIMIT
 from bot.venues import database
 
 TRAIN = "🎓 Обучение"
 KEYS = [
+    [specials.BUTTON],
     [BTN_OPENING, BTN_CLOSING],
     [BTN_LINE, BTN_TTK],
     [BTN_LIBRARY, TRAIN],
@@ -207,6 +210,16 @@ async def checklist(ui, kind, step=None):
 def normal(text):
     words = text.lower().replace("ё", "е").replace("’", "'").replace("ñ", "n").split()
     aliases = {
+        "гарибальди": "garibaldi",
+        "литл": "little",
+        "литтл": "little",
+        "итали": "italy",
+        "италия": "italy",
+        "нью": "new",
+        "йорк": "york",
+        "нью-йорк": "new york",
+        "саур": "sour",
+        "энросадира": "enrosadira",
         "негрони": "negroni",
         "дайкири": "daiquiri",
         "олд": "old",
@@ -267,6 +280,7 @@ async def browse(ui, section, page=0, query="", style=""):
             )
             for k, label in sections.items()
         ]
+        buttons.insert(0, specials.HOME)
         hint = "Напишите название или слово для поиска."
         if ui.admin:
             hint += "\nДля обновления пришлите сюда файл KEP.json."
@@ -276,6 +290,10 @@ async def browse(ui, section, page=0, query="", style=""):
         buttons = [
             (f"card:{r['id']}", r["title"][:62]) for r in matches[page : page + PAGE]
         ]
+        extras = specials.search(query, normal) if query and not page else []
+        if extras:
+            buttons = extras + buttons
+            hint = f"Основная карта · {len(matches)}. Спешлы отмечены отдельно."
         if style:
             hint += " · " + style
             buttons.append(("browse:" + section, "Все коктейли"))
@@ -283,7 +301,7 @@ async def browse(ui, section, page=0, query="", style=""):
             buttons.append(("families", "По семействам"))
         if section == "practice":
             hint += "\nВыберите коктейль и вспомните рецепт перед проверкой."
-        if not matches:
+        if not matches and not extras:
             hint += "\nКарточек пока нет. Попробуйте другой запрос."
         if page:
             buttons.append((f"page:{page - PAGE}", "← Назад"))
@@ -375,6 +393,8 @@ async def cocktail(ui, row, rows, tab):
             )
             if active == "recall":
                 views[active] = f"🎓 {i + 1} из {len(deck)}\n\n" + views[active]
+    if row["section"] == "classic" and active == "recipe":
+        buttons.extend(specials.related(row["title"]))
     buttons.extend([("page:" + str(s["page"]), "К списку"), MENU])
     await ui.show(
         views[active],
@@ -427,6 +447,10 @@ async def route(ui, action, text):
     ui.panel = False
     s = ui.state
     m = ui.m
+    if text == specials.BUTTON:
+        return await specials.show_set(ui)
+    if action and action.startswith("bs:"):
+        return await specials.route(ui, action)
     if text in START:
         key = START[text]
         if key in LISTS:
@@ -501,6 +525,12 @@ async def route(ui, action, text):
                 return await ui.home(f"✅ Загружено карточек · {len(rows)}\n")
         return await ui.home()
     if ui.admin and m.document:
+        if (m.document.file_name or "").lower().endswith(".xlsx"):
+            if (m.document.file_size or 0) > MANUAL_LIMIT:
+                return await ui.show(
+                    "Для спешлов нужен мануал XLSX до 3 МБ.", [specials.HOME, MENU]
+                )
+            return await specials.load_file(ui, m.document.file_id)
         try:
             rows = await read_pack(m.bot, m.document)
         except (ValueError, TypeError, KeyError, AttributeError, TelegramAPIError):
@@ -512,6 +542,8 @@ async def route(ui, action, text):
             [("import", "Загрузить в КЭП"), MENU],
             doc=m.document.model_dump(mode="json"),
         )
+    if "plan" in s and text:
+        return await specials.calculate(ui, text)
     if ui.admin and "write" in s:
         title, _, body = (text or m.caption or "").partition("\n")
         if not 1 <= len(title.strip()) <= 200 or not 1 <= len(body.strip()) <= 3500:

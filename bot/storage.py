@@ -72,20 +72,6 @@ def invalidate_allowed_users_cache() -> None:
     _allowed_users_cache = None
 
 
-def user_allowed(user_id: int, username: str | None, rules: list[dict[str, Any]]) -> bool:
-    for entry in rules:
-        uid = entry.get("user_id")
-        if uid is not None and int(uid) == int(user_id):
-            return True
-        un = entry.get("username")
-        if un and username:
-            a = str(un).lstrip("@").lower()
-            b = username.lstrip("@").lower()
-            if a == b:
-                return True
-    return False
-
-
 async def load_sessions() -> dict[str, dict[str, Any]]:
     global _sessions_cache
 

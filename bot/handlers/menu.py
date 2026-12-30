@@ -6,8 +6,8 @@ from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.types import CallbackQuery, Message
 
+from bot.config import ADMIN_USER_IDS
 from bot.content import BTN_BACK, MSG_MAIN_MENU_HINT
-from bot.handlers.inventory import home as inventory_home
 from bot.handlers.back_flow import apply_back
 from bot.handlers.helpers import (
     current_flow_group,
@@ -15,7 +15,7 @@ from bot.handlers.helpers import (
     requested_flow_from_menu,
     reset_session,
 )
-from bot.handlers.ttk import send_ttk_home
+from bot.handlers.inventory import home as inventory_home
 from bot.handlers.prompts import (
     send_closing_photo_prompt,
     send_closing_text_prompt,
@@ -27,7 +27,9 @@ from bot.handlers.prompts import (
     send_resume_notice,
     send_write_off_prompt,
 )
+from bot.handlers.ttk import send_ttk_home
 from bot.keyboards import confirm_switch_inline, main_menu_reply
+
 router = Router()
 
 
@@ -35,14 +37,14 @@ router = Router()
 async def cmd_start(message: Message, session: dict[str, Any]) -> None:
     await message.answer(
         f"Привет! {MSG_MAIN_MENU_HINT}",
-        reply_markup=main_menu_reply(),
+        reply_markup=main_menu_reply(admin=bool(message.from_user and message.from_user.id in ADMIN_USER_IDS)),
     )
     await send_resume_notice(message, session)
 
 
 @router.message(Command("menu"))
 async def cmd_menu(message: Message, session: dict[str, Any]) -> None:
-    await message.answer(MSG_MAIN_MENU_HINT, reply_markup=main_menu_reply())
+    await message.answer(MSG_MAIN_MENU_HINT, reply_markup=main_menu_reply(admin=bool(message.from_user and message.from_user.id in ADMIN_USER_IDS)))
     await send_resume_notice(message, session)
 
 
@@ -51,7 +53,7 @@ async def cmd_cancel(message: Message, session: dict[str, Any]) -> None:
     reset_session(session)
     await message.answer(
         "Сценарий отменён ✅ Вернитесь в меню или начните заново 👇",
-        reply_markup=main_menu_reply(),
+        reply_markup=main_menu_reply(admin=bool(message.from_user and message.from_user.id in ADMIN_USER_IDS)),
     )
 
 

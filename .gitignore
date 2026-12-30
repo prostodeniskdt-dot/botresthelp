@@ -12,3 +12,6 @@ data/backups/
 *.log
 app-logs-*.txt
 data/inventory.sqlite3*
+data/venues.sqlite3*
+
+KEP.json

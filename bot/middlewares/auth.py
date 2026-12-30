@@ -1,42 +1,104 @@
-from __future__ import annotations
+"""Resolve membership before any МЧА command, callback, session or report handler."""
 
-from typing import Any, Awaitable, Callable, Dict
+import asyncio
+import re
+from contextlib import suppress
 
 from aiogram import BaseMiddleware
-from aiogram.types import CallbackQuery, Message, TelegramObject, Update
+from aiogram.exceptions import TelegramAPIError
+from aiogram.types import ReplyKeyboardRemove
 
-from bot.content import MSG_NOT_EMPLOYEE
+from bot import venues as v
+from bot.config import ADMIN_USER_IDS
+from bot.handlers import kep
+from bot.handlers.venues import Screen
 from bot.middlewares._event import user_from_event
-from bot.storage import load_allowed_users, user_allowed
 
-
-async def _send_not_employee(event: TelegramObject) -> None:
-    if isinstance(event, Update):
-        if event.message:
-            await event.message.answer(MSG_NOT_EMPLOYEE)
-        elif event.callback_query:
-            await event.callback_query.answer(MSG_NOT_EMPLOYEE, show_alert=True)
-    elif isinstance(event, Message):
-        await event.answer(MSG_NOT_EMPLOYEE)
-    elif isinstance(event, CallbackQuery):
-        await event.answer(MSG_NOT_EMPLOYEE, show_alert=True)
+ADMIN_COMMANDS = {"/switch", "/bars", "/staff_list", "/staff_add", "/staff_remove"}
+LOCKS = [asyncio.Lock() for _ in range(128)]
 
 
 class AuthMiddleware(BaseMiddleware):
-    async def __call__(
-        self,
-        handler: Callable[[TelegramObject, Dict[str, Any]], Awaitable[Any]],
-        event: TelegramObject,
-        data: Dict[str, Any],
-    ) -> Any:
+    async def __call__(self, handler, event, data):
         user = user_from_event(event)
-
-        if user is None:
-            return await handler(event, data)
-
-        rules = await load_allowed_users()
-        if not user_allowed(user.id, user.username, rules):
-            await _send_not_employee(event)
+        if not user:
             return None
+        async with LOCKS[user.id % len(LOCKS)]:
+            return await self.dispatch(handler, event, data, user)
 
+    async def dispatch(self, handler, event, data, user):
+        cb = event.callback_query
+        m = cb.message if cb else event.message
+        if not m or m.chat.type != "private" or m.chat.id != user.id:
+            if cb:
+                await cb.answer("Откройте личный чат с ботом.")
+            return None
+        text = (m.text or "").strip() if not cb else ""
+        pin = text if re.fullmatch("[0-9]{8}", text) else None
+        entry = await v.resolve(user)
+        joined = False
+        if not entry and pin and user.id not in ADMIN_USER_IDS:
+            with suppress(TelegramAPIError):
+                await m.delete()
+            entry = await v.resolve(user, pin)
+            joined = bool(entry)
+        if not entry or entry.get("venue", "m") not in v.BARS:
+            if cb:
+                return await cb.answer("Нет доступа.", show_alert=True)
+            prompt = "Введите восьмизначный PIN заведения. Его выдаёт руководитель."
+            if entry:
+                prompt = "Доступ отозван. Обратитесь к руководителю."
+            elif pin:
+                prompt = "Код не принят. Проверьте PIN. После пяти попыток подождите 15 минут."
+            return await m.answer(
+                prompt + f"\nВаш Telegram ID · {user.id}",
+                reply_markup=ReplyKeyboardRemove(),
+            )
+        admin = user.id in ADMIN_USER_IDS
+        active, state = v.view(user.id)
+        bar = active if admin else entry.get("venue", "m")
+        ui = Screen(m, user, bar, state, admin)
+        if joined:
+            return await ui.home("✅ Доступ открыт.\n")
+        if cb and (cb.data or "").startswith("bar:"):
+            parts = cb.data.split(":")
+            actions = state.get("actions", [])
+            if (
+                len(parts) != 3
+                or parts[1] != state.get("token")
+                or state.get("venue") != bar
+                or not re.fullmatch("[0-9]{1,3}", parts[2])
+                or int(parts[2]) >= len(actions)
+            ):
+                return await cb.answer("Откройте актуальное меню · /menu")
+            await cb.answer()
+            action = actions[int(parts[2])]
+            if action == "menu":
+                return await ui.home()
+            if state.get("admin_panel"):
+                if admin:
+                    return await ui.manage(action)
+                return None
+            if bar == "k":
+                return await kep.route(ui, action, "")
+            return None
+        if cb and bar == "k":
+            return await cb.answer("Откройте меню КЭП · /menu")
+        cmd = text.split()[0].split("@")[0] if text else ""
+        if (
+            admin
+            and text
+            and (
+                text in (v.MANAGE, v.SWITCH)
+                or cmd in ADMIN_COMMANDS
+                or ("add" in state and not text.startswith("/") and text.isascii())
+            )
+        ):
+            ui.panel = True
+            return await ui.admin_text(text)
+        if bar == "k":
+            return await kep.route(ui, None, text)
+        if state and not cb:
+            v.remember(user.id, bar, {})
+        data["membership_version"] = entry.get("version")
         return await handler(event, data)

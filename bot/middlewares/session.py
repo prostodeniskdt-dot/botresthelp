@@ -32,6 +32,8 @@ class SessionMiddleware(BaseMiddleware):
             return await handler(event, data)
 
         key = str(user_id)
+        if data.get("membership_version"):
+            key += ":" + data["membership_version"]
         async with session_lock(key):
             sessions = await load_sessions()
             if key not in sessions:

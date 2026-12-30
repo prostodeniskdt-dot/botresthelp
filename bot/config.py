@@ -118,7 +118,7 @@ if _recipes:
 else:
     RECIPES_PATH = (ROOT / "data" / "recipes.json").resolve()
 
-ALLOWED_USERS_EXAMPLE_SOURCE = (ROOT / "data" / "allowed_users.example.json").resolve()
+ALLOWED_USERS_EXAMPLE_SOURCE = (ROOT / "data" / "allowed_users.json").resolve()
 
 REMINDER_TIMEZONE = "Europe/Moscow"
 

@@ -1,0 +1,367 @@
+"""КЭП runs entirely in private chat and has no reporting or group destination."""
+
+import json
+from io import BytesIO
+
+from aiogram.exceptions import TelegramAPIError
+
+from bot.content import (
+    BTN_BACK,
+    BTN_CLOSING,
+    BTN_LIBRARY,
+    BTN_LINE,
+    BTN_OPENING,
+    BTN_TTK,
+)
+from bot.handlers.venues import MENU, PAGE
+from bot.venues import database
+
+TRAIN = "🎓 Обучение"
+KEYS = [
+    [BTN_OPENING, BTN_CLOSING],
+    [BTN_LINE, BTN_TTK],
+    [BTN_LIBRARY, TRAIN],
+    [BTN_BACK],
+]
+LISTS = {
+    "open": (
+        BTN_OPENING,
+        [
+            "Открыть смену",
+            "Разложить коврики",
+            "Заполнить холодильники",
+            "Подготовить станцию",
+            "Подготовить нарезку",
+            "Пополнить крепкий алкоголь, вина и пиво",
+            "Пролить пиво и учесть расход",
+            "Подготовить кофемашину",
+            "Пополнить настойки",
+            "Разнести заготовки по станциям",
+            "Проверить маркировку настоек, вин, кордиалов и нарезки",
+        ],
+    ),
+    "close": (
+        BTN_CLOSING,
+        [
+            "Разобрать и вымыть станцию и пилстоп",
+            "Протереть столы, блендер и плиту",
+            "Очистить гриндер и кофемашину",
+            "Пополнить настойки",
+            "Заполнить холодильники",
+            "Пополнить чай",
+            "Протереть дверцы и стекло холодильников",
+            "Вымыть полы",
+            "Вымыть инвентарь и сдать коврики на мойку",
+            "Проверить остатки фруктов, овощей и трав",
+            "Передать следующей смене незавершённые дела",
+        ],
+    ),
+    "line": (BTN_LINE, ["Пополнить вино", "Пополнить молоко", "Пополнить настойки"]),
+}
+SECTIONS = {
+    "lib": (
+        "📚 Библиотека",
+        {
+            "walls": "🎸 Музыканты на стенах",
+            "stories": "🍸 Коктейли и музыка",
+            "concept": "💿 Концепция и винил",
+            "service": "💬 Сервис и работа за баром",
+        },
+    ),
+    "ttk": (
+        "📋 ТТК",
+        {
+            "author": "Авторские коктейли",
+            "classic": "Классические коктейли",
+            "soft": "Безалкогольные напитки",
+            "infusions": "Настойки",
+            "prep": "Полуфабрикаты и заготовки",
+            "decor": "Гарниши",
+        },
+    ),
+    "train": (TRAIN, {"course": "План обучения", "quiz": "Самопроверка"}),
+}
+GROUP = {key: group for group, (_, sections) in SECTIONS.items() for key in sections}
+START = {BTN_LIBRARY: "lib", BTN_TTK: "ttk", TRAIN: "train"}
+START.update({name: kind for kind, (name, _) in LISTS.items()})
+
+
+def parse_cards(raw):
+    obj = json.loads(raw)
+    if not isinstance(obj, dict) or obj.get("format") != "kep-v1":
+        raise ValueError
+    cards = obj["cards"]
+    if not isinstance(cards, list) or not 1 <= len(cards) <= 1000:
+        raise ValueError
+    result = []
+    for c in cards:
+        row = tuple(c[k].strip() for k in ("section", "title", "body"))
+        if (
+            row[0] not in GROUP
+            or not 1 <= len(row[1]) <= 250
+            or not 1 <= len(row[2]) <= 3550
+        ):
+            raise ValueError
+        result.append(row)
+    if len({r[:2] for r in result}) != len(result):
+        raise ValueError
+    return result
+
+
+async def read_pack(bot, document):
+    if (document.file_size or 0) > 2_000_000:
+        raise ValueError
+    buf = BytesIO()
+    await bot.download(document, destination=buf)
+    return parse_cards(buf.getvalue())
+
+
+def replace_pack(rows):
+    with database() as db:
+        db.execute("DELETE FROM cards WHERE id<0")
+        db.executemany(
+            "INSERT INTO cards(id,section,title,body) VALUES(?,?,?,?)",
+            [(-i, *row) for i, row in enumerate(rows, 1)],
+        )
+
+
+async def checklist(ui, kind, step=None):
+    title, items = LISTS[kind]
+    with database() as db:
+        row = db.execute(
+            "SELECT marked FROM checks WHERE uid=? AND kind=?", (ui.uid, kind)
+        ).fetchone()
+        marked = set(json.loads(row[0])) if row else set()
+        if step == "reset":
+            marked.clear()
+        elif step is not None:
+            marked.symmetric_difference_update([int(step)])
+        db.execute(
+            "INSERT OR REPLACE INTO checks VALUES(?,?,?)",
+            (ui.uid, kind, json.dumps(sorted(marked))),
+        )
+    status = "✅ Готово" if len(marked) == len(items) else "Отметьте выполненные пункты"
+    buttons = [
+        (f"tick:{kind}:{i}", ("✅ " if i in marked else "⬜ ") + name)
+        for i, name in enumerate(items)
+    ]
+    if marked:
+        buttons.append((f"new:{kind}", "Начать заново"))
+    await ui.show(
+        f"🎸 КЭП · {title}\n{status} · {len(marked)} из {len(items)}\nВаши отметки сохраняются до сброса.",
+        buttons + [MENU],
+        edit=step is not None,
+    )
+
+
+def normal(text):
+    words = text.lower().replace("ё", "е").replace("’", "'").replace("ñ", "n").split()
+    aliases = {
+        "негрони": "negroni",
+        "дайкири": "daiquiri",
+        "олд": "old",
+        "фэшн": "fashioned",
+        "маргарита": "margarita",
+        "мохито": "mojito",
+        "сауэр": "sour",
+        "виски": "whiskey",
+        "мартини": "martini",
+        "апероль": "aperol",
+        "шприц": "spritz",
+        "спритц": "spritz",
+        "колада": "colada",
+        "пина": "pina",
+        "лонг": "long",
+        "айленд": "island",
+        "манхэттен": "manhattan",
+        "металлика": "metallica",
+        "фредди": "freddie",
+        "меркьюри": "mercury",
+        "леннон": "lennon",
+        "битлз": "beatles",
+    }
+    return " ".join(aliases.get(w, w) for w in words)
+
+
+async def browse(ui, section, page=0, query=""):
+    group = GROUP.get(section, section)
+    name, sections = SECTIONS[group]
+    with database() as db:
+        rows = db.execute("SELECT * FROM cards ORDER BY id<0 DESC,abs(id)").fetchall()
+    if section in SECTIONS and not query:
+        buttons = [
+            ("browse:" + k, f"{label} · {sum(r['section'] == k for r in rows)}")
+            for k, label in sections.items()
+        ]
+        hint = "Напишите название или слово для поиска."
+        if ui.admin:
+            hint += "\nДля обновления пришлите сюда файл KEP.json."
+    else:
+        matches = [
+            r
+            for r in rows
+            if r["section"] in sections and section in (group, r["section"])
+        ]
+        if query:
+            term = normal(query)
+            matches = [
+                r
+                for r in matches
+                if term in normal(r["title"] + " " + r["body"])
+                or query.casefold() in (r["title"] + " " + r["body"]).casefold()
+            ]
+            matches.sort(key=lambda r: normal(query) not in normal(r["title"]))
+        hint = f"Найдено · {len(matches)}" if query else sections[section]
+        buttons = [
+            (f"card:{r['id']}", r["title"][:62]) for r in matches[page : page + PAGE]
+        ]
+        if not matches:
+            hint += "\nКарточек пока нет. Попробуйте другой запрос."
+        if page:
+            buttons.append((f"page:{page - PAGE}", "← Назад"))
+        if page + PAGE < len(matches):
+            buttons.append((f"page:{page + PAGE}", "Дальше →"))
+        if ui.admin and section in GROUP:
+            buttons.append(("write:" + section, "➕ Добавить карточку"))
+        buttons.append(("browse:" + group, "К разделам"))
+    await ui.show(
+        name + " · КЭП\n" + hint,
+        buttons + [MENU],
+        section=section,
+        page=page,
+        query=query,
+    )
+
+
+async def card(ui, key, reveal=False):
+    with database() as db:
+        row = db.execute("SELECT * FROM cards WHERE id=?", (key,)).fetchone()
+        following = db.execute(
+            "SELECT id FROM cards WHERE section='quiz' ORDER BY id<0 DESC,abs(id)"
+        ).fetchall()
+    if not row:
+        return await ui.home("Список обновился.\n")
+    s = ui.state
+    buttons = []
+    text = row["title"]
+    if row["section"] == "quiz" and not reveal:
+        buttons.append(("answer:" + key, "Показать материал для сверки"))
+    else:
+        text += "\n\n" + row["body"]
+        if row["section"] == "quiz":
+            ids = [r[0] for r in following]
+            i = ids.index(row["id"])
+            if i + 1 < len(ids):
+                buttons.append((f"card:{ids[i + 1]}", "Следующий вопрос →"))
+    if row["photo"]:
+        await ui.m.answer_photo(row["photo"])
+    if ui.admin and row["id"] > 0:
+        buttons.append(("remove:" + key, "Удалить свою карточку"))
+    await ui.show(
+        text,
+        buttons + [("page:" + str(s["page"]), "К списку"), MENU],
+        section=s["section"],
+        page=s["page"],
+        query=s["query"],
+    )
+
+
+async def route(ui, action, text):
+    ui.panel = False
+    s = ui.state
+    m = ui.m
+    if text in START:
+        key = START[text]
+        if key in LISTS:
+            return await checklist(ui, key)
+        return await browse(ui, key)
+    if (
+        text in ("/menu", "/cancel", "/back", BTN_BACK)
+        or text.split("@")[0].split(" ")[0] == "/start"
+    ):
+        return await ui.home()
+    if action:
+        op, *args = action.split(":")
+        if op == "tick":
+            return await checklist(ui, *args)
+        if op == "new":
+            return await ui.show(
+                "Снять все ваши отметки в этом списке?",
+                [
+                    ("tick:" + args[0] + ":reset", "Да, начать заново"),
+                    ("resume:" + args[0], "Отмена"),
+                ],
+            )
+        if op == "resume":
+            return await checklist(ui, *args)
+        if op == "browse":
+            return await browse(ui, *args)
+        if op == "page":
+            return await browse(ui, s["section"], int(args[0]), s["query"])
+        if op in ("card", "answer"):
+            return await card(ui, args[0], op == "answer")
+        if ui.admin:
+            if op == "write":
+                return await ui.show(
+                    "Первая строка — заголовок, остальные — текст. Можно прислать фото с подписью в таком же формате.",
+                    [MENU],
+                    write=args[0],
+                )
+            if op == "remove":
+                return await ui.show(
+                    "Удалить карточку из КЭП?", [("delete:" + args[0], "Удалить"), MENU]
+                )
+            if op == "delete":
+                with database() as db:
+                    db.execute("DELETE FROM cards WHERE id=? AND id>0", args)
+                return await ui.home("Карточка удалена.\n")
+            if op == "import":
+                from aiogram.types import Document
+
+                try:
+                    rows = await read_pack(m.bot, Document(**s["doc"]))
+                except (
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    AttributeError,
+                    TelegramAPIError,
+                ):
+                    return await ui.home(
+                        "Не удалось загрузить файл. Отправьте ещё раз.\n"
+                    )
+                replace_pack(rows)
+                return await ui.home(f"✅ Загружено карточек · {len(rows)}\n")
+        return await ui.home()
+    if ui.admin and m.document:
+        try:
+            rows = await read_pack(m.bot, m.document)
+        except (ValueError, TypeError, KeyError, AttributeError, TelegramAPIError):
+            return await ui.home(
+                "Не удалось прочитать пакет КЭП. Данные не изменены.\n"
+            )
+        return await ui.show(
+            f"Загрузить {len(rows)} карточек в КЭП? Они заменят предыдущий пакет. Добавленные вручную карточки сохранятся.",
+            [("import", "Загрузить в КЭП"), MENU],
+            doc=m.document.model_dump(mode="json"),
+        )
+    if ui.admin and "write" in s:
+        title, _, body = (text or m.caption or "").partition("\n")
+        if not 1 <= len(title.strip()) <= 200 or not 1 <= len(body.strip()) <= 3500:
+            return await m.answer(
+                "Нужны заголовок до 200 символов и текст до 3500 с новой строки."
+            )
+        with database() as db:
+            db.execute(
+                "INSERT INTO cards(section,title,body,photo) VALUES(?,?,?,?)",
+                (
+                    s["write"],
+                    title.strip(),
+                    body.strip(),
+                    m.photo[-1].file_id if m.photo else None,
+                ),
+            )
+        return await browse(ui, s["write"])
+    if "section" in s and text and not text.startswith("/") and len(text) <= 100:
+        return await browse(ui, GROUP.get(s["section"], s["section"]), query=text)
+    return await ui.home()

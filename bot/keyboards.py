@@ -1,10 +1,15 @@
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
+)
 
 from bot.content import (
     BTN_BACK,
     BTN_CLOSING,
-    BTN_INVOICES,
     BTN_INVENTORY,
+    BTN_INVOICES,
     BTN_LIBRARY,
     BTN_LINE,
     BTN_MOVE,
@@ -13,9 +18,10 @@ from bot.content import (
     BTN_WRITE_OFF,
     RATING_LABELS,
 )
+from bot.venues import MANAGE, SWITCH
 
 
-def main_menu_reply() -> ReplyKeyboardMarkup:
+def main_menu_reply(admin: bool = False) -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [
@@ -33,6 +39,7 @@ def main_menu_reply() -> ReplyKeyboardMarkup:
             ],
             [KeyboardButton(text=BTN_LIBRARY), KeyboardButton(text=BTN_INVENTORY)],
             [KeyboardButton(text=BTN_BACK)],
+            *([[KeyboardButton(text=SWITCH), KeyboardButton(text=MANAGE)]] if admin else []),
         ],
         resize_keyboard=True,
         input_field_placeholder="Выберите действие",

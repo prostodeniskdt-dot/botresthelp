@@ -36,6 +36,7 @@ from bot.config import (
     WEBHOOK_URL,
 )
 from bot.handlers import setup_router
+from bot.handlers.kep import ensure_seed as ensure_kep_seed
 from bot.library_data import ensure_library_file, load_library_store
 from bot.ttk_data import ensure_ttk_file, load_ttk_store
 from bot.middlewares.auth import AuthMiddleware
@@ -392,6 +393,11 @@ async def bootstrap_bot(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    try:
+        added = ensure_kep_seed()
+        logger.info("КЭП · добавлено карточек при запуске %d", added)
+    except Exception:
+        logger.exception("Не удалось загрузить начальную базу КЭП")
     reminder_holder: dict[str, asyncio.Task[None] | None] = {"task": None}
     polling_holder: dict[str, asyncio.Task[None] | None] = {"task": None}
     bootstrap_task = asyncio.create_task(bootstrap_bot(reminder_holder, polling_holder))

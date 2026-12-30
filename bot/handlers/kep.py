@@ -2,6 +2,7 @@
 
 import json
 from io import BytesIO
+from pathlib import Path
 
 from aiogram.exceptions import TelegramAPIError
 
@@ -116,13 +117,37 @@ async def read_pack(bot, document):
     return parse_cards(buf.getvalue())
 
 
+SEED = Path(__file__).resolve().parents[1] / "kep_seed.json"
+
+
+def ensure_seed():
+    """Install the bundled pack once, keeping manual cards and any admin import."""
+    rows = parse_cards(SEED.read_bytes())
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        # Telegram imports and seed cards use negative IDs. Manual cards are positive.
+        if db.execute("SELECT 1 FROM cards WHERE id < 0 LIMIT 1").fetchone():
+            return 0
+        existing = {
+            (section, normal(title))
+            for section, title in db.execute("SELECT section, title FROM cards")
+        }
+        missing = [row for row in rows if (row[0], normal(row[1])) not in existing]
+        insert_pack(db, missing)
+        return len(missing)
+
+
+def insert_pack(db, rows):
+    db.executemany(
+        "INSERT INTO cards(id,section,title,body) VALUES(?,?,?,?)",
+        [(-i, *row) for i, row in enumerate(rows, 1)],
+    )
+
+
 def replace_pack(rows):
     with database() as db:
         db.execute("DELETE FROM cards WHERE id<0")
-        db.executemany(
-            "INSERT INTO cards(id,section,title,body) VALUES(?,?,?,?)",
-            [(-i, *row) for i, row in enumerate(rows, 1)],
-        )
+        insert_pack(db, rows)
 
 
 async def checklist(ui, kind, step=None):

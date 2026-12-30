@@ -124,6 +124,36 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
         )
         return await self.feed(uid, callback=button.callback_data)
 
+    async def test_bundled_pack(self):
+        rows = kep.parse_cards(kep.SEED.read_bytes())
+        self.assertEqual(sum(kep.GROUP[r[0]] == "ttk" for r in rows), 115)
+        self.assertEqual(kep.ensure_seed(), len(rows))
+        self.assertEqual(kep.ensure_seed(), 0)
+        with venues.database() as db:
+            stored = db.execute("SELECT section,title,body FROM cards ORDER BY id DESC")
+            self.assertEqual(list(map(tuple, stored)), rows)
+        await self.feed(12002, BTN_TTK)
+        await self.feed(12002, "негрони")
+        self.assertIn("Campari", (await self.press(12002, "Negroni")).text)
+
+    def test_seed_respects_edits(self):
+        rows = kep.parse_cards(kep.SEED.read_bytes())
+        section, title, _ = rows[0]
+        with venues.database() as db:
+            db.execute(
+                "INSERT INTO cards(section,title,body) VALUES(?,?,?)",
+                (section, title, "Ручная правка"),
+            )
+        self.assertEqual(kep.ensure_seed(), len(rows) - 1)
+        kep.replace_pack(kep.parse_cards(json.dumps(PACK)))
+        self.assertEqual(kep.ensure_seed(), 0)
+        with venues.database() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM cards").fetchone()[0], 4)
+            self.assertEqual(
+                db.execute("SELECT body FROM cards WHERE id>0").fetchone()[0],
+                "Ручная правка",
+            )
+
     async def test_isolation(self):
         old = await self.feed(12001, "/start")
         self.assertIn(BTN_INVENTORY, str(old.reply_markup))

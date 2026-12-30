@@ -136,6 +136,44 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
         await self.feed(12002, "негрони")
         self.assertIn("Campari", (await self.press(12002, "Negroni")).text)
 
+    async def test_upgrade_from_recipes_to_full_pack(self):
+        rows = kep.parse_cards(kep.SEED.read_bytes())
+        recipes = [r for r in rows if kep.GROUP[r[0]] == "ttk"]
+        kep.replace_pack(recipes)
+        with venues.database() as db:
+            old = list(map(tuple, db.execute("SELECT * FROM cards ORDER BY id")))
+        self.assertEqual(kep.ensure_seed(), 45)
+        self.assertEqual(kep.ensure_seed(), 0)
+        with venues.database() as db:
+            self.assertEqual(
+                db.execute("SELECT count(*) FROM cards").fetchone()[0], 160
+            )
+            self.assertEqual(
+                list(
+                    map(
+                        tuple,
+                        db.execute("SELECT * FROM cards WHERE id >= -115 ORDER BY id"),
+                    )
+                ),
+                old,
+            )
+        await self.feed(12002, BTN_LIBRARY)
+        await self.press(12002, "Музыканты на стенах")
+        self.assertIn("Pushead", (await self.press(12002, "METALLICA")).text)
+        await self.feed(12002, kep.TRAIN)
+        await self.press(12002, "Самопроверка")
+        await self.press(12002, "Что означает")
+        self.assertIn("Abbey Road", (await self.press(12002, "Показать")).text)
+
+    def test_upgrade_with_existing_content(self):
+        rows = kep.parse_cards(kep.SEED.read_bytes())
+        kep.replace_pack(rows)
+        self.assertEqual(kep.ensure_seed(), 0)
+        with venues.database() as db:
+            self.assertEqual(
+                db.execute("SELECT count(*) FROM cards").fetchone()[0], 160
+            )
+
     def test_seed_respects_edits(self):
         rows = kep.parse_cards(kep.SEED.read_bytes())
         section, title, _ = rows[0]

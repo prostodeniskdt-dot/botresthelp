@@ -120,13 +120,21 @@ async def read_pack(bot, document):
 SEED = Path(__file__).resolve().parents[1] / "kep_seed.json"
 
 
+# Apply each content release once. Later admin imports survive restarts.
+SEED_VERSION = 2
+
+
 def ensure_seed():
-    """Install the bundled pack once, keeping manual cards and any admin import."""
+    """Add missing cards without replacing existing IDs, edits or photos."""
     rows = parse_cards(SEED.read_bytes())
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
-        # Telegram imports and seed cards use negative IDs. Manual cards are positive.
-        if db.execute("SELECT 1 FROM cards WHERE id < 0 LIMIT 1").fetchone():
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS kep_releases(version INTEGER PRIMARY KEY)"
+        )
+        if not db.execute(
+            "INSERT OR IGNORE INTO kep_releases(version) VALUES (?)", (SEED_VERSION,)
+        ).rowcount:
             return 0
         existing = {
             (section, normal(title))
@@ -138,9 +146,13 @@ def ensure_seed():
 
 
 def insert_pack(db, rows):
+    # Positive IDs belong to manual cards. Old inline buttons reference the negative IDs.
+    last = db.execute("SELECT COALESCE(MIN(id), 0) FROM cards WHERE id < 0").fetchone()[
+        0
+    ]
     db.executemany(
         "INSERT INTO cards(id,section,title,body) VALUES(?,?,?,?)",
-        [(-i, *row) for i, row in enumerate(rows, 1)],
+        [(last - i, *row) for i, row in enumerate(rows, 1)],
     )
 
 

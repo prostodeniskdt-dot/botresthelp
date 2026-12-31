@@ -17,6 +17,7 @@ from bot.content import (
     BTN_TTK,
 )
 from bot.handlers import specials
+from bot.handlers.classic_photos import send_reference
 from bot.handlers.venues import MENU, PAGE
 from bot.renderers.kep_cocktails import TABS, cocktail_views, family, photo_path
 from bot.specials import LIMIT as MANUAL_LIMIT
@@ -393,13 +394,27 @@ async def cocktail(ui, row, rows, tab):
             )
             if active == "recall":
                 views[active] = f"🎓 {i + 1} из {len(deck)}\n\n" + views[active]
-    if row["section"] == "classic" and active == "recipe":
-        buttons.extend(specials.related(row["title"]))
+    edit = bool(tab)
+    reference = ""
+    if row["section"] == "classic":
+        if active == "recipe":
+            buttons.extend(specials.related(row["title"]))
+        # Reveal the serving only after the trainee has tried to recall it.
+        if active == "recall":
+            edit = False
+        elif not tab or s.get("recalling"):
+            reference = await send_reference(ui.m, row)
+            edit = False
+        else:
+            reference = s.get("reference", "")
+
     buttons.extend([("page:" + str(s["page"]), "К списку"), MENU])
     await ui.show(
-        views[active],
+        views[active] + reference,
         buttons,
-        edit=bool(tab),
+        edit=edit,
+        recalling=active == "recall",
+        reference=reference,
         photo=photo,
         parse_mode="HTML",
         section=s["section"],
@@ -448,7 +463,7 @@ async def route(ui, action, text):
     s = ui.state
     m = ui.m
     if text == specials.BUTTON:
-        return await specials.show_set(ui)
+        return await specials.issue_list(ui, 0)
     if action and action.startswith("bs:"):
         return await specials.route(ui, action)
     if text in START:

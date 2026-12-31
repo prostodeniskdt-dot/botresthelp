@@ -105,10 +105,10 @@ def search(query, normalize):
     return result[:5]
 
 
-def pages(blocks):
+def pages(blocks, limit=1800):
     result = []
     for block in blocks:
-        if not result or len(result[-1]) + len(block) > 1800:
+        if not result or len(result[-1]) + len(block) + 2 > limit:
             result.append(block)
         else:
             result[-1] += "\n\n" + block
@@ -153,29 +153,28 @@ async def show_set(ui, number=None, notice=""):
     issue = issues[current if number is None else number]
     n = issue["number"]
     label = "Спешл недели" if n == current else "Архив"
-    head = f"{notice}💿 <b>THE B-SIDE SESSIONS</b>\n{label}  ·  {escape(title(issue))}"
-    intro = next(
-        (
-            v
-            for k, v in issue["context"]
-            if k in ("Спросить у стола", "Логика вечера", "Что видит гость")
-        ),
-        issue["context"][0][1],
+    header = f"{notice}💿 <b>{escape(title(issue))}</b>\nThe B-Side Sessions · {label}"
+    lineup = "  →  ".join(escape(d["name"]) for d in issue["drinks"])
+    overview = pages(
+        [header, "<b>Порядок подачи</b>\n" + lineup, *fields(issue["context"])],
+        limit=4000,
     )
     buttons = [
-        (f"bs:mini:{n}:{i}", f"{i + 1:02d}   {d['name']}")
-        for i, d in enumerate(issue["drinks"])
+        (f"bs:{k}:{n}", v) for k, v in TOPICS.items() if k != "context" and issue[k]
     ]
-    buttons += [(f"bs:{k}:{n}", v) for k, v in TOPICS.items() if issue[k]]
+    buttons.extend(
+        (f"bs:mini:{n}:{i}", f"🍸 {i + 1:02d} · {d['name']} · ТТК")
+        for i, d in enumerate(issue["drinks"])
+    )
     buttons += [(f"bs:plan:{n}", "🧮 Рассчитать на смену"), ARCHIVE]
-    if n != current:
-        buttons.append(HOME)
-        if ui.admin:
-            buttons.append((f"bs:activate:{n}", "Сделать спешлом недели"))
+    if n != current and ui.admin:
+        buttons.append((f"bs:activate:{n}", "Сделать спешлом недели"))
     if ui.admin:
         buttons.append(UPLOAD)
+    for part in overview[:-1]:
+        await ui.m.answer(part, parse_mode="HTML")
     await ui.show(
-        head + "\n\n" + escape(intro) + "\n\n<b>Порядок подачи</b> · три мини-коктейля",
+        overview[-1],
         buttons + [MENU],
         parse_mode="HTML",
         revision=revision,
@@ -186,10 +185,13 @@ async def issue_list(ui, page, choices=None, file=None):
     if choices is None:
         issues, current, _ = catalog()
         options = [
-            (f"bs:set:{n}", ("● " if n == current else "") + title(issues[n]))
-            for n in sorted(issues, reverse=True)
+            (f"bs:set:{n}", title(issues[n]))
+            for n in sorted(issues, key=lambda x: (x == current, x), reverse=True)
         ]
-        text = "💿 The B-Side Sessions · ● Спешл недели"
+        text = (
+            f"💿 The B-Side Sessions\nНа этой неделе — {issues[current]['title']}.\n\n"
+            "Выберите спешл, чтобы узнать историю сета и порядок подачи."
+        )
         key = "list"
     else:
         options = [
@@ -203,7 +205,9 @@ async def issue_list(ui, page, choices=None, file=None):
         buttons.append((f"bs:{key}:{page - PAGE}", "← Назад"))
     if page + PAGE < len(options):
         buttons.append((f"bs:{key}:{page + PAGE}", "Дальше →"))
-    await ui.show(text, buttons + [HOME, MENU], choices=choices, file=file)
+    if choices is not None:
+        buttons.extend([HOME, MENU])
+    await ui.show(text, buttons, choices=choices, file=file)
 
 
 async def detail(ui, issue, current, topic, index, page):
@@ -302,7 +306,7 @@ async def load_file(ui, file, number=None):
 async def route(ui, action):
     _, op, *args = action.split(":")
     if op == "home":
-        return await show_set(ui)
+        return await issue_list(ui, 0)
     if op == "list":
         return await issue_list(ui, int(args[0]))
     if ui.admin:

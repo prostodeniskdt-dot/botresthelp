@@ -1,0 +1,412 @@
+{
+  "Negroni": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/negroni/",
+    "image": "https://drinkoteket.se/wp-content/uploads/negroni-1.jpg"
+  },
+  "Americano": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/americano/",
+    "image": "https://drinkoteket.se/wp-content/uploads/americano.jpg"
+  },
+  "Boulevardier": {
+    "source": "Tuxedo No. 2",
+    "page": "https://www.tuxedono2.com/boulevardier-cocktail-recipe",
+    "image": "https://d34nm4jmyicdxh.cloudfront.net/eyJidWNrZXQiOiJjaHJpc3N5LXR1eGVkby1ubzIiLCJrZXkiOiJyZWNpcGUtYm91bGV2YXJkaWVyLWNvY2t0YWlsLXJlY2lwZS5qcGciLCJlZGl0cyI6eyJyZXNpemUiOnsid2lkdGgiOjEyMDAsImhlaWdodCI6NjMwLCJmaXQiOiJjb3ZlciJ9fX0="
+  },
+  "Negroni Sbagliato": {
+    "source": "Cocktailbart",
+    "page": "https://cocktail-bart.de/cocktails/cocktails-mit-campari/negroni-sbagliato/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2024/07/Negroni-Sbagliato.jpg"
+  },
+  "Garibaldi": {
+    "source": "Cocktailbart",
+    "page": "https://cocktail-bart.de/cocktails/cocktails-mit-campari/garibaldi/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2024/07/Campari-Orange-Garibaldi-2.jpg"
+  },
+  "Milano–Torino": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/milano-torino-mi-to/",
+    "image": "https://drinkoteket.se/wp-content/uploads/milano-torino.jpg"
+  },
+  "White Negroni": {
+    "source": "Cocktailbart",
+    "page": "https://cocktail-bart.de/cocktails/cocktails-mit-gin/negroni-bianco/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2024/08/Negroni-Blanco.jpg"
+  },
+  "Old Pal": {
+    "source": "Tuxedo No. 2",
+    "page": "https://www.tuxedono2.com/old-pal-cocktail-recipe",
+    "image": "https://d34nm4jmyicdxh.cloudfront.net/eyJidWNrZXQiOiJjaHJpc3N5LXR1eGVkby1ubzIiLCJrZXkiOiJyZWNpcGUtb2xkLXBhbC1jb2NrdGFpbC1yZWNpcGUuanBnIiwiZWRpdHMiOnsicmVzaXplIjp7IndpZHRoIjoxMjAwLCJoZWlnaHQiOjYzMCwiZml0IjoiY292ZXIifX19"
+  },
+  "Aperol Spritz": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/aperol-spritz/",
+    "image": "https://drinkoteket.se/wp-content/uploads/aperol-spritz-1.jpg"
+  },
+  "Campari Spritz": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/campari-spritz/",
+    "image": "https://drinkoteket.se/wp-content/uploads/campari-spritz.jpg"
+  },
+  "Sarti Spritz": {
+    "source": "Cocktailbart",
+    "page": "https://cocktail-bart.de/cocktails/cocktails-mit-champagner-und-sekt/sarti-spritz/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2024/07/Sarti-Spritz.jpg"
+  },
+  "Hugo Spritz": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/hugo/",
+    "image": "https://drinkoteket.se/wp-content/uploads/hugo.jpg"
+  },
+  "Bellini": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/bellini/",
+    "image": "https://drinkoteket.se/wp-content/uploads/bellini.jpg"
+  },
+  "Mimosa": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/mimosa/",
+    "image": "https://drinkoteket.se/wp-content/uploads/mimosa-1.jpg"
+  },
+  "French 75": {
+    "source": "Cocktailbart",
+    "page": "https://cocktailbart.de/cocktails/french-75/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2024/07/French-75_2.jpg"
+  },
+  "Kir Royal": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/kir-royal/",
+    "image": "https://drinkoteket.se/wp-content/uploads/kir-royal-1.jpg"
+  },
+  "Rossini": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/rossini/",
+    "image": "https://drinkoteket.se/wp-content/uploads/rossini.jpg"
+  },
+  "Gin & Tonic": {
+    "source": "Mix That Drink",
+    "page": "https://mixthatdrink.com/gin-and-tonic/",
+    "image": "https://mixthatdrink.com/wp-content/uploads/2012/01/gin-and-tonic-fb.jpg"
+  },
+  "Cuba Libre": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/cuba-libre/",
+    "image": "https://drinkoteket.se/wp-content/uploads/cuba-libre-1.jpg"
+  },
+  "Moscow Mule": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/moscow-mule/",
+    "image": "https://drinkoteket.se/wp-content/uploads/moscow-mule-1.jpg"
+  },
+  "Paloma": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/paloma/",
+    "image": "https://drinkoteket.se/wp-content/uploads/paloma.jpg"
+  },
+  "Whiskey Highball": {
+    "source": "The Bar",
+    "page": "https://www.thebar.com/en-us/recipes/whiskey-highball",
+    "image": "https://images.ctfassets.net/vvbow7h7clgh/2p9XtpegPU5bgYPnrDxV3R/8b01c3d0a46fd1e8dec93a18d21acdae/bourbon-and-soda-cocktail-hero.webp?fm=jpg&w=1200"
+  },
+  "Dark ’N’ Stormy": {
+    "source": "Punch",
+    "page": "https://punchdrink.com/recipes/dark-n-stormy/",
+    "image": "https://punchdrink.com/wp-content/uploads/2014/02/Dark-Stormy.jpg"
+  },
+  "Long Island Iced Tea": {
+    "source": "Cocktailbart",
+    "page": "https://cocktail-bart.de/cocktails/cocktails-mit-wodka/long-island-iced-tea/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2024/07/Long-Island-Iced-Tea.jpg"
+  },
+  "Bloody Mary / Кровавая Мэри": {
+    "source": "Cocktailbart",
+    "page": "https://cocktailbart.de/cocktails/bloody-mary/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2024/07/Bloody-Mary-Cocktail-2-scaled.jpg"
+  },
+  "Tequila Sunrise": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/tequila-sunrise/",
+    "image": "https://drinkoteket.se/wp-content/uploads/tequila-sunrise.jpg"
+  },
+  "Screwdriver": {
+    "source": "Cocktailbart",
+    "page": "https://cocktailbart.de/cocktails/screwdriver/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2024/10/Screwdriver-Cocktail.jpg"
+  },
+  "Tom Collins": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/tom-collins/",
+    "image": "https://drinkoteket.se/wp-content/uploads/tom-collins-1.jpg"
+  },
+  "Gin Fizz": {
+    "source": "Cocktailbart",
+    "page": "https://cocktail-bart.de/cocktails/cocktails-mit-gin/gin-fizz/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2024/10/Gin-Fizz-Cocktail.jpg"
+  },
+  "John Collins": {
+    "source": "Cocktailbart",
+    "page": "https://cocktail-bart.de/cocktails/cocktails-mit-gin/john-collins/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2024/09/John-Collins.jpg"
+  },
+  "Ramos Gin Fizz": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/ramos-gin-fizz/",
+    "image": "https://drinkoteket.se/wp-content/uploads/ramos-gin-fizz.jpg"
+  },
+  "Whiskey Sour": {
+    "source": "Tuxedo No. 2",
+    "page": "https://www.tuxedono2.com/whiskey-sour-cocktail-recipe",
+    "image": "https://d34nm4jmyicdxh.cloudfront.net/eyJidWNrZXQiOiJjaHJpc3N5LXR1eGVkby1ubzIiLCJrZXkiOiJ3aGlza2V5LXNvdXItMy5qcGciLCJlZGl0cyI6eyJyZXNpemUiOnsid2lkdGgiOjEyMDAsImhlaWdodCI6NjMwLCJmaXQiOiJjb3ZlciJ9fX0="
+  },
+  "Margarita": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/margarita/",
+    "image": "https://drinkoteket.se/wp-content/uploads/margarita-1.jpg"
+  },
+  "Daiquiri": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/daiquiri/",
+    "image": "https://drinkoteket.se/wp-content/uploads/daiquiri-1.jpg"
+  },
+  "Amaretto Sour": {
+    "source": "Cocktailbart",
+    "page": "https://cocktail-bart.de/cocktails/cocktails-mit-amaretto/amaretto-sour/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2024/06/Amaretto-Sour-Cocktail.jpg"
+  },
+  "Cosmopolitan": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/cosmopolitan/",
+    "image": "https://drinkoteket.se/wp-content/uploads/cosmopolitan-1.jpg"
+  },
+  "Penicillin": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/penicillin/",
+    "image": "https://drinkoteket.se/wp-content/uploads/penicillin.jpg"
+  },
+  "Clover Club": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/clover-club/",
+    "image": "https://drinkoteket.se/wp-content/uploads/clover-club.jpg"
+  },
+  "New York Sour": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/new-york-sour/",
+    "image": "https://drinkoteket.se/wp-content/uploads/new-york-sour.jpg"
+  },
+  "Sidecar": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/sidecar/",
+    "image": "https://drinkoteket.se/wp-content/uploads/sidecar-1.jpg"
+  },
+  "White Lady": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/white-lady/",
+    "image": "https://drinkoteket.se/wp-content/uploads/white-lady.jpg"
+  },
+  "Japanese Slipper / Японская туфелька": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/japanese-slipper/",
+    "image": "https://drinkoteket.se/wp-content/uploads/japanese-slipper.jpg"
+  },
+  "Апероль саур": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/aperol-sour/",
+    "image": "https://drinkoteket.se/wp-content/uploads/aperol-sour.jpg"
+  },
+  "Dry Martini": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/dry-martini/",
+    "image": "https://drinkoteket.se/wp-content/uploads/dry-martini-1.jpg"
+  },
+  "Vodka Martini": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/vodka-martini/",
+    "image": "https://drinkoteket.se/wp-content/uploads/vodka-martini.jpg"
+  },
+  "Dirty Martini": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/dirty-martini/",
+    "image": "https://drinkoteket.se/wp-content/uploads/dirty-martini.jpg"
+  },
+  "Vesper": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/vesper-martini/",
+    "image": "https://drinkoteket.se/wp-content/uploads/vesper-martini.jpg"
+  },
+  "Gibson": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/gibson/",
+    "image": "https://drinkoteket.se/wp-content/uploads/gibson.jpg"
+  },
+  "Fifty-Fifty Martini": {
+    "source": "Mix That Drink",
+    "page": "https://mixthatdrink.com/fifty-fifty-cocktail/",
+    "image": "https://mixthatdrink.com/wp-content/uploads/2014/01/fifty-fifty-cocktail.jpg"
+  },
+  "Old Fashioned": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/old-fashioned/",
+    "image": "https://drinkoteket.se/wp-content/uploads/old-fashioned.jpg"
+  },
+  "Godfather": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/godfather/",
+    "image": "https://drinkoteket.se/wp-content/uploads/godfather.jpg"
+  },
+  "Sazerac": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/sazerac/",
+    "image": "https://drinkoteket.se/wp-content/uploads/sazerac.jpg"
+  },
+  "Rusty Nail": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/rusty-nail/",
+    "image": "https://drinkoteket.se/wp-content/uploads/rusty-nail.jpg"
+  },
+  "French Connection": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/french-connection/",
+    "image": "https://drinkoteket.se/wp-content/uploads/french-connection.jpg"
+  },
+  "Toronto": {
+    "source": "Punch",
+    "page": "https://punchdrink.com/recipes/toronto/",
+    "image": "https://punchdrink.com/wp-content/uploads/2021/10/Social-Fernet-Branca-Cocktail-Recipe-Toronto.jpg"
+  },
+  "Manhattan": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/manhattan/",
+    "image": "https://drinkoteket.se/wp-content/uploads/manhattan-1.jpg"
+  },
+  "Rob Roy": {
+    "source": "Cocktailbart",
+    "page": "https://cocktail-bart.de/cocktails/cocktails-mit-whisky/rob-roy-cocktail-rezept-der-schottische-manhattan/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2024/08/Rob-Roy-Cocktail.jpg"
+  },
+  "Black Manhattan": {
+    "source": "Cocktailbart",
+    "page": "https://cocktail-bart.de/cocktails/cocktails-mit-whisky/black-manhattan/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2024/07/Black-Manhattan.jpg"
+  },
+  "Perfect Manhattan": {
+    "source": "Punch",
+    "page": "https://punchdrink.com/recipes/perfect-manhattan/",
+    "image": "https://punchdrink.com/wp-content/uploads/2013/09/Social-Perfect-Manhattan.jpg"
+  },
+  "Vieux Carré": {
+    "source": "Tuxedo No. 2",
+    "page": "https://www.tuxedono2.com/vieux-carre-cocktail-recipe",
+    "image": "https://d34nm4jmyicdxh.cloudfront.net/eyJidWNrZXQiOiJjaHJpc3N5LXR1eGVkby1ubzIiLCJrZXkiOiJyZWNpcGUtdmlldXgtY2FycmUtY29ja3RhaWwtcmVjaXBlLmpwZyIsImVkaXRzIjp7InJlc2l6ZSI6eyJ3aWR0aCI6MTIwMCwiaGVpZ2h0Ijo2MzAsImZpdCI6ImNvdmVyIn19fQ=="
+  },
+  "Martinez": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/martinez/",
+    "image": "https://drinkoteket.se/wp-content/uploads/martinez.jpg"
+  },
+  "El Presidente": {
+    "source": "Cocktailbart",
+    "page": "https://cocktailbart.de/cocktails/el-presidente/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2024/07/El-Presidente-Cocktail-2.jpg"
+  },
+  "Hanky Panky": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/hanky-panky/",
+    "image": "https://drinkoteket.se/wp-content/uploads/hanky-panky-1.jpg"
+  },
+  "Mojito": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/mojito/",
+    "image": "https://drinkoteket.se/wp-content/uploads/mojito-1.jpg"
+  },
+  "Piña Colada": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/pina-colada/",
+    "image": "https://drinkoteket.se/wp-content/uploads/pina-colada-1.jpg"
+  },
+  "Mai Tai": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/mai-tai/",
+    "image": "https://drinkoteket.se/wp-content/uploads/mai-tai.jpg"
+  },
+  "Caipirinha": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/caipirinha/",
+    "image": "https://drinkoteket.se/wp-content/uploads/caipirinha.jpg"
+  },
+  "Zombie": {
+    "source": "Cocktailbart",
+    "page": "https://cocktailbart.de/cocktails/zombie-cocktail/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2024/07/zombie-cocktail-fruchtig-stark-tiki-rum-minze-falernum-limette-don-the-beachcomber.jpg"
+  },
+  "Singapore Sling": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/singapore-sling/",
+    "image": "https://drinkoteket.se/wp-content/uploads/singapore-sling.jpg"
+  },
+  "Hurricane": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/hurricane/",
+    "image": "https://drinkoteket.se/wp-content/uploads/hurricane.jpg"
+  },
+  "Painkiller": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/painkiller/",
+    "image": "https://drinkoteket.se/wp-content/uploads/painkiller.jpg"
+  },
+  "Espresso Martini": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/espresso-martini/",
+    "image": "https://drinkoteket.se/wp-content/uploads/espresso-martini-1.jpg"
+  },
+  "White Russian": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/white-russian/",
+    "image": "https://drinkoteket.se/wp-content/uploads/white-russian.jpg"
+  },
+  "Black Russian": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/black-russian/",
+    "image": "https://drinkoteket.se/wp-content/uploads/black-russian.jpg"
+  },
+  "Brandy Alexander": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/brandy-alexander/",
+    "image": "https://drinkoteket.se/wp-content/uploads/brandy-alexander.jpg"
+  },
+  "Grasshopper": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/grasshopper/",
+    "image": "https://drinkoteket.se/wp-content/uploads/grasshopper.jpg"
+  },
+  "Irish Coffee": {
+    "source": "Drinkoteket",
+    "page": "https://drinkoteket.se/recept/irish-coffee/",
+    "image": "https://drinkoteket.se/wp-content/uploads/irish-coffee-1.jpg"
+  },
+  "Virgin Mojito": {
+    "source": "The Bar",
+    "page": "https://www.thebar.com/en-gb/recipes/non-alcoholic-mojito",
+    "image": "https://images.ctfassets.net/vvbow7h7clgh/zRtDNSjdMG14DLAMR8LcK/e690c1613ba57a426881b3c4ad8db945/Mojito_Cocktail.jpg?fm=jpg&w=1200"
+  },
+  "Virgin Piña Colada": {
+    "source": "Ritual Zero Proof",
+    "page": "https://www.ritualzeroproof.com/blogs/cocktails/pina-colada",
+    "image": "https://cdn.shopify.com/s/files/1/0262/8403/2084/articles/240418_Ritual_0655_copy_be792f7e-6288-4180-ac0f-13cf3a758546.jpg?v=1751403771"
+  },
+  "Virgin Mary (под вопросом)": {
+    "source": "Cocktailbart",
+    "page": "https://cocktail-bart.de/cocktails/alkoholfreie-cocktails/virgin-bloody-mary/",
+    "image": "https://cocktailbart.de/wp-content/uploads/2025/01/Virgin-Bloody-Mary-Cocktail.jpg"
+  },
+  "Non-Alcoholic Spritz": {
+    "source": "The Bar",
+    "page": "https://www.thebar.com/en-us/recipes/non-alcoholic-seedlip-grove-42-spritz",
+    "image": "https://images.ctfassets.net/vvbow7h7clgh/3pXpFkakhdz87w4BJCtBQH/0798c026ebbad66453dcaf0c917f8edb/seedlip-grove-spritz-square.jpg?fm=jpg&w=1200"
+  },
+  "Non-Alcoholic Gin & Tonic": {
+    "source": "The Bar",
+    "page": "https://www.thebar.com/en-gb/recipes/tanqueray-alcohol-free-00-tonic",
+    "image": "https://images.ctfassets.net/vvbow7h7clgh/1zYVT6dcHm2btg03PLtVRC/affe58cee4a5c2b1bd1e06d09d40ccd7/eyJrZXkiOiJtZWRpYS9nY2dqbXN2cS9yZWNpcGVpbWFnZV96ZXJvZnJlZWd0LmpwZyIsImVkaXRzIjp7InJlc2l6ZSI6eyJoZWlnaHQiOjEwODAsIndpZHRoIjoxMDgw?fm=jpg&w=1200"
+  }
+}

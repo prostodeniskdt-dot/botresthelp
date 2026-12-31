@@ -4,9 +4,11 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 from xml.etree import ElementTree
 
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import Update
 
 os.environ.setdefault("BOT_TOKEN", "1:dummy")
@@ -15,7 +17,7 @@ os.environ.setdefault("ADMIN_GROUP_CHAT_ID", "-1")
 from bot import storage, venues
 from bot.config import ADMIN_USER_IDS
 from bot.content import BTN_INVENTORY, BTN_LIBRARY, BTN_OPENING, BTN_TTK
-from bot.handlers import kep, specials
+from bot.handlers import classic_photos, kep, specials
 from bot.main import bot, dp
 from bot.renderers.kep_cocktails import TABS, cocktail_views, photo_path
 
@@ -235,14 +237,55 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(f"<b>{amount}</b>", views["recipe"])
         self.assertEqual(len(photos), 8)
 
+    def test_all_classic_photo_references(self):
+        rows = [
+            r
+            for r in json.loads(kep.SEED.read_bytes())["cards"]
+            if r["section"] == "classic"
+        ]
+        manifest = classic_photos.PHOTOS
+        self.assertEqual(set(manifest), {r["title"] for r in rows})
+        self.assertEqual(len({p["image"] for p in manifest.values()}), 82)
+        for row in rows:
+            photo = manifest[row["title"]]
+            self.assertTrue(photo["image"].startswith("https://"))
+            self.assertTrue(photo["page"].startswith("https://"))
+            caption = classic_photos.caption(row, photo["source"])
+            ElementTree.fromstring("<message>" + caption + "</message>")
+            self.assertLessEqual(len(caption.encode("utf-16-le")) // 2, 1024)
+            for label in ("Бокал:", "Лёд:", "Украшение:"):
+                self.assertIn(label, caption, row["title"])
+
+    async def test_photo_cache_and_unavailable_source(self):
+        row = {"title": "Negroni", "body": "Бокал: Рокс"}
+        sent = SimpleNamespace(photo=[SimpleNamespace(file_id="file-1")])
+        message = SimpleNamespace(bot=bot, answer_photo=AsyncMock(return_value=sent))
+        self.assertEqual(await classic_photos.send_reference(message, row), "")
+        await classic_photos.send_reference(message, row)
+        self.assertEqual(message.answer_photo.call_args.args[0], "file-1")
+        message.answer_photo.side_effect = TelegramBadRequest(
+            method=None, message="bad file"
+        )
+        with patch.object(classic_photos, "download_photo", side_effect=OSError):
+            fallback = await classic_photos.send_reference(message, row)
+        self.assertIn(classic_photos.PHOTOS["Negroni"]["page"], fallback)
+
+    def reference_photos(self):
+        return [m for m in self.out if m.__api_method__ == "sendPhoto"]
+
     async def test_classic_library_and_practice(self):
         kep.ensure_seed()
         await self.feed(12002, BTN_LIBRARY)
         await self.press(12002, "Классические коктейли · 82")
         article = await self.press(12002, "Negroni")
+        [reference] = self.reference_photos()
+        self.assertEqual(reference.photo, classic_photos.PHOTOS["Negroni"]["image"])
+        self.assertIn("Бокал: Рокс", reference.caption)
+        self.assertIn("Drinkoteket", reference.caption)
         self.assertIn("Флоренция", article.text)
         self.assertNotIn("30 мл", article.text)
         recipe = await self.press(12002, "ТТК")
+        self.assertEqual(self.reference_photos(), [])
         self.assertEqual(recipe.parse_mode, "HTML")
         self.assertEqual(recipe.text.count("<b>30 мл</b>"), 3)
         self.assertNotIn("Флоренция", recipe.text)
@@ -258,8 +301,13 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
         await self.press(12002, "тренировка")
         question = await self.press(12002, "Negroni")
         self.assertNotIn("Campari", question.text)
+        self.assertEqual(self.reference_photos(), [])
         self.assertIn("Campari", (await self.press(12002, "Проверить")).text)
+        self.assertEqual(len(self.reference_photos()), 1)
         self.assertIn("Americano", (await self.press(12002, "Следующий")).text)
+        self.assertEqual(self.reference_photos(), [])
+        await self.press(12002, "Проверить")
+        self.assertIn("Americano", self.reference_photos()[0].caption)
 
     async def test_author_photo_and_tabs(self):
         kep.ensure_seed()
@@ -275,12 +323,43 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
         await self.press(12002, "Коктейли и музыка")
         self.assertIn("Beach Boys", (await self.press(12002, "CALIFORNIA")).caption)
 
+    async def test_specials_one_button_per_sheet(self):
+        uid = 12002
+        issues = list(reversed(specials.SEED.values()))
+        expected = [[specials.title(d)] for d in issues]
+        for entry in (BTN_TTK, BTN_LIBRARY, kep.TRAIN):
+            await self.feed(uid, entry)
+            listing = await self.press(uid, specials.BUTTON)
+            self.assertEqual(
+                [[b.text for b in row] for row in listing.reply_markup.inline_keyboard],
+                expected,
+            )
+        for issue in issues:
+            overview = await self.press(uid, issue["title"])
+            self.assertLessEqual(len(overview.text), 4096)
+            rendered = "".join(
+                ElementTree.fromstring(
+                    "<message>" + overview.text + "</message>"
+                ).itertext()
+            )
+            for label, value in issue["context"]:
+                self.assertIn(label, rendered)
+                self.assertIn(value, rendered)
+            for drink in issue["drinks"]:
+                self.assertIn(drink["name"], rendered)
+            speech = await self.press(uid, "Как рассказать гостю")
+            self.assertIn(issue["speech"][0][0], speech.text)
+            await self.press(uid, "К сету")
+            await self.press(uid, "Все выпуски")
+
     async def test_sets_and_doses(self):
         uid = 12002
         self.assertNotIn(
             specials.BUTTON, str((await self.feed(12001, "/menu")).reply_markup)
         )
         message = await self.feed(uid, specials.BUTTON)
+        self.assertEqual(len(message.reply_markup.inline_keyboard), 4)
+        message = await self.press(uid, "Little Italy")
         self.assertIn("Vol. 04 · Little Italy", message.text)
         self.assertNotIn("Загрузить", str(message.reply_markup))
         a = await self.press(uid, "Garibaldi")
@@ -348,14 +427,15 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
         await self.press(OWNER, "Vol. 05")
         self.assertEqual(specials.catalog()[1], 4)
         await self.press(OWNER, "Да, опубликовать")
-        self.assertIn("Vol. 05", (await self.feed(12002, specials.BUTTON)).text)
+        updated = await self.feed(12002, specials.BUTTON)
+        self.assertEqual(len(updated.reply_markup.inline_keyboard), 5)
+        self.assertIn("Vol. 05", updated.reply_markup.inline_keyboard[0][0].text)
         self.assertFalse(specials.publish(1, 0))
         self.upload = b"invalid"
         error = await self.feed(OWNER, doc="bad.xlsx")
         self.assertIn("База не изменена", error.text)
         self.assertEqual(specials.catalog()[1], 5)
         await self.feed(OWNER, specials.BUTTON)
-        await self.press(OWNER, "Все выпуски")
         await self.press(OWNER, "La Dolce Vita")
         await self.press(OWNER, "Сделать спешлом")
         await self.press(OWNER, "Да, опубликовать")

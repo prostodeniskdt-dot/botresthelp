@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 from xml.etree import ElementTree
 
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import Update
+from aiogram.types import BufferedInputFile, Update
 
 os.environ.setdefault("BOT_TOKEN", "1:dummy")
 os.environ.setdefault("ADMIN_GROUP_CHAT_ID", "-1")
@@ -17,7 +17,7 @@ os.environ.setdefault("ADMIN_GROUP_CHAT_ID", "-1")
 from bot import storage, venues
 from bot.config import ADMIN_USER_IDS
 from bot.content import BTN_INVENTORY, BTN_LIBRARY, BTN_OPENING, BTN_TTK
-from bot.handlers import classic_photos, kep, specials
+from bot.handlers import classic_photos, kep, specials, walls
 from bot.main import bot, dp
 from bot.renderers.kep_cocktails import TABS, cocktail_views, photo_path
 
@@ -176,11 +176,95 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
             )
         await self.feed(12002, BTN_LIBRARY)
         await self.press(12002, "Музыканты на стенах")
-        self.assertIn("Pushead", (await self.press(12002, "METALLICA")).text)
+        self.assertIn("Pushead", (await self.press(12002, "Metallica")).caption)
         await self.feed(12002, kep.TRAIN)
         await self.press(12002, "Самопроверка")
         await self.press(12002, "Что означает")
         self.assertIn("Abbey Road", (await self.press(12002, "Показать")).text)
+
+    def test_gallery_coverage(self):
+        kep.ensure_seed()
+        with venues.database() as db:
+            rows = db.execute("SELECT * FROM cards WHERE section='walls'").fetchall()
+        self.assertEqual(
+            {r["title"] for r in rows}, walls.GALLERY.keys() | walls.GUIDES.keys()
+        )
+        paths = set()
+        urls = set()
+        for row in rows:
+            book = walls.handbook(row)
+            ElementTree.fromstring("<message>" + book + "</message>")
+            self.assertLess(len(book), 4096)
+            item = walls.entry(row)
+            if not item:
+                continue
+            path = walls.PHOTOS / item["photo"]
+            self.assertTrue(path.read_bytes().startswith(b"\xff\xd8"))
+            paths.add(path)
+            views = ["wall", "listen"]
+            for i, portrait in enumerate(item["portraits"]):
+                self.assertTrue(portrait["page"].startswith("https://"))
+                self.assertTrue(portrait["image"].startswith("https://"))
+                urls.add(portrait["image"])
+                views.append(f"artist{i}")
+            for view in views:
+                caption = walls.caption(item, view)
+                doc = ElementTree.fromstring("<message>" + caption + "</message>")
+                self.assertLessEqual(
+                    len("".join(doc.itertext()).encode("utf-16-le")) // 2, 1024
+                )
+        self.assertEqual(len(paths), 10)
+        self.assertEqual(len(urls), 12)
+
+    async def test_wall_gallery_navigation(self):
+        uid = 12002
+        kep.ensure_seed()
+        await self.feed(uid, BTN_LIBRARY)
+        listing = await self.press(uid, "Музыканты на стенах")
+        labels = [r[0].text for r in listing.reply_markup.inline_keyboard]
+        self.assertTrue(labels[0].startswith("01  Metallica"))
+        self.assertIn("Элис Купер", labels[9])
+        wall = await self.press(uid, "Ринго Старр и Джон")
+        self.assertEqual(wall.photo.path.name, "starr-lennon.jpg")
+        self.assertIn("<blockquote>", wall.caption)
+        self.assertIn("<b>Короткая история</b>", wall.caption)
+        with patch.object(
+            walls, "portrait_file", return_value=BufferedInputFile(b"image", "test.jpg")
+        ) as download:
+            ringo = await self.press(uid, "📷 Ринго", photo=True)
+            self.assertEqual(ringo.__api_method__, "editMessageMedia")
+            self.assertIn("Michael Ochs", ringo.media.caption)
+            lennon = await self.press(uid, "📷 Джон", photo=True)
+            self.assertIn("Chris Walter", lennon.media.caption)
+            self.assertEqual(download.call_count, 2)
+        original = await self.press(uid, "На стене", photo=True)
+        self.assertEqual(original.media.media.path.name, "starr-lennon.jpg")
+        tracks = await self.press(uid, "Что послушать", photo=True)
+        self.assertEqual(tracks.__api_method__, "editMessageCaption")
+        self.assertIn("Octopus’s Garden", tracks.caption)
+        george = await self.press(uid, "Дальше", photo=True)
+        self.assertEqual(george.media.media.path.name, "george-harrison.jpg")
+        book = await self.press(uid, "Из барбука", photo=True)
+        self.assertIn("While My Guitar Gently Weeps", book.text)
+        self.assertIn("<b>Гостю</b>", book.text)
+        await self.press(uid, "К списку")
+        guide = await self.press(uid, "Как говорить с гостем")
+        self.assertIn("<b>Первые 15–30 секунд</b>", guide.text)
+
+    async def test_wall_gallery_search_and_photo_fallback(self):
+        uid = 12002
+        kep.ensure_seed()
+        await self.feed(uid, BTN_LIBRARY)
+        await self.feed(uid, "круглые очки")
+        first = await self.press(uid, "Джон Леннон · Круглые очки")
+        self.assertEqual(first.photo.path.name, "john-lennon.jpg")
+        with patch.object(walls, "portrait_file", side_effect=OSError):
+            fallback = await self.press(uid, "📷 Джон", photo=True)
+        self.assertTrue(fallback.media.media.startswith("https://"))
+        self.assertIn("biography.com", fallback.media.caption)
+        results = await self.press(uid, "К списку", photo=True)
+        self.assertIn("Найдено", results.text)
+        self.assertIn("Круглые очки", str(results.reply_markup))
 
     def test_upgrade_with_existing_content(self):
         rows = kep.parse_cards(kep.SEED.read_bytes())

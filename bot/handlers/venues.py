@@ -7,6 +7,7 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    InputMediaPhoto,
     KeyboardButton,
     ReplyKeyboardMarkup,
 )
@@ -31,7 +32,15 @@ class Screen:
         self.panel = state.get("admin_panel", False)
 
     async def show(
-        self, text, buttons, *, edit=False, parse_mode=None, photo=None, **state
+        self,
+        text,
+        buttons,
+        *,
+        edit=False,
+        parse_mode=None,
+        photo=None,
+        replace_photo=False,
+        **state,
     ):
         token = secrets.token_hex(6)
         state.update(
@@ -59,6 +68,13 @@ class Screen:
         if edit:
             try:
                 if photo and self.m.photo:
+                    if replace_photo:
+                        return await self.m.edit_media(
+                            media=InputMediaPhoto(
+                                media=photo, caption=text, parse_mode=parse_mode
+                            ),
+                            reply_markup=markup,
+                        )
                     return await self.m.edit_caption(caption=text, **kwargs)
                 return await self.m.edit_text(text, **kwargs)
             except TelegramBadRequest:

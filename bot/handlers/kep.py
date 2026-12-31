@@ -16,7 +16,7 @@ from bot.content import (
     BTN_OPENING,
     BTN_TTK,
 )
-from bot.handlers import specials
+from bot.handlers import specials, walls
 from bot.handlers.classic_photos import send_reference
 from bot.handlers.venues import MENU, PAGE
 from bot.renderers.kep_cocktails import TABS, cocktail_views, family, photo_path
@@ -239,6 +239,7 @@ def normal(text):
         "айленд": "island",
         "манхэттен": "manhattan",
         "металлика": "metallica",
+        "металика": "metallica",
         "фредди": "freddie",
         "меркьюри": "mercury",
         "леннон": "lennon",
@@ -261,7 +262,8 @@ def matches_for(rows, section, query="", style=""):
         matches = [
             r
             for r in matches
-            if term in normal(r["title"] + " " + r["body"])
+            if term
+            in normal(r["title"] + " " + r["body"] + " " + walls.search_terms(r))
             or query.casefold() in (r["title"] + " " + r["body"]).casefold()
         ]
         matches.sort(key=lambda r: term not in normal(r["title"]))
@@ -271,6 +273,7 @@ def matches_for(rows, section, query="", style=""):
 async def browse(ui, section, page=0, query="", style=""):
     group = GROUP.get(section, section)
     name, sections = SECTIONS[group]
+    gallery = section == "walls" and not query
     with database() as db:
         rows = db.execute("SELECT * FROM cards ORDER BY id<0 DESC,abs(id)").fetchall()
     if section in SECTIONS and not query:
@@ -288,8 +291,17 @@ async def browse(ui, section, page=0, query="", style=""):
     else:
         matches = matches_for(rows, section, query, style)
         hint = f"Найдено · {len(matches)}" if query else sections[section]
+        size = PAGE
+        if gallery:
+            size = len(walls.GALLERY) + len(walls.GUIDES)
+            matches.sort(key=lambda r: walls.entry(r) is None)
+            hint = (
+                "<b>🎸 Музыканты на стенах</b>\n<i>Abbey Road Bar</i>\n\n"
+                "Выберите рисунок, чтобы увидеть его в баре и узнать историю. "
+                "Кнопка 📷 откроет фотографию музыканта."
+            )
         buttons = [
-            (f"card:{r['id']}", r["title"][:62]) for r in matches[page : page + PAGE]
+            (f"card:{r['id']}", walls.label(r)) for r in matches[page : page + size]
         ]
         extras = specials.search(query, normal) if query and not page else []
         if extras:
@@ -305,15 +317,16 @@ async def browse(ui, section, page=0, query="", style=""):
         if not matches and not extras:
             hint += "\nКарточек пока нет. Попробуйте другой запрос."
         if page:
-            buttons.append((f"page:{page - PAGE}", "← Назад"))
-        if page + PAGE < len(matches):
-            buttons.append((f"page:{page + PAGE}", "Дальше →"))
+            buttons.append((f"page:{max(0, page - size)}", "← Назад"))
+        if page + size < len(matches):
+            buttons.append((f"page:{page + size}", "Дальше →"))
         if ui.admin and section in GROUP and section not in ALIASES:
             buttons.append(("write:" + section, "➕ Добавить карточку"))
         buttons.append(("browse:" + group, "К разделам"))
     await ui.show(
-        name + " · КЭП\n" + hint,
+        hint if gallery else name + " · КЭП\n" + hint,
         buttons + [MENU],
+        parse_mode="HTML" if gallery else None,
         section=section,
         page=page,
         query=query,
@@ -430,6 +443,12 @@ async def card(ui, key, reveal=False, tab=None):
     row = next((r for r in rows if str(r["id"]) == key), None)
     if not row:
         return await ui.home("Список обновился.\n")
+    if (
+        row["id"] < 0
+        and row["section"] == "walls"
+        and (walls.entry(row) or row["title"] in walls.GUIDES)
+    ):
+        return await walls.show(ui, row, rows, tab)
     if row["id"] < 0 and row["section"] in ("classic", "stories", "author", "soft"):
         return await cocktail(ui, row, rows, tab)
     s = ui.state

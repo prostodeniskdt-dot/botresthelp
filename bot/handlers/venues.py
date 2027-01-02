@@ -54,8 +54,8 @@ class Screen:
             button = InlineKeyboardButton(text=title, callback_data=f"bar:{token}:{i}")
             if (
                 i
-                and action.startswith(("tab:", "food:tab:"))
-                and buttons[i - 1][0].startswith(("tab:", "food:tab:"))
+                and action.startswith(("tab:", "food:tab:", "guide:tab:"))
+                and buttons[i - 1][0].startswith(("tab:", "food:tab:", "guide:tab:"))
                 and len(keyboard[-1]) == 1
                 and len(title) + len(keyboard[-1][0].text) < 29
             ):

@@ -17,7 +17,7 @@ os.environ.setdefault("ADMIN_GROUP_CHAT_ID", "-1")
 from bot import storage, venues
 from bot.config import ADMIN_USER_IDS
 from bot.content import BTN_INVENTORY, BTN_LIBRARY, BTN_OPENING, BTN_TTK
-from bot.handlers import classic_photos, kep, kitchen, specials, walls
+from bot.handlers import classic_photos, kef_guide, kep, kitchen, specials, walls
 from bot.main import bot, dp
 from bot.renderers.kep_cocktails import TABS, cocktail_views, photo_path
 
@@ -181,6 +181,216 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
         await self.press(12002, "Самопроверка")
         await self.press(12002, "Что означает")
         self.assertIn("Abbey Road", (await self.press(12002, "Показать")).text)
+
+    def test_kef_catalogs(self):
+        catalogs = kef_guide.CATALOGS
+        self.assertEqual(
+            {k: len(rows) for k, rows in catalogs.items()},
+            {"tour": 7, "rooms": 3, "wine": 63, "shop": 23},
+        )
+        self.assertEqual(
+            [len(kef_guide.select("wine", g)) for g in kef_guide.groups("wine")],
+            [12, 9, 6, 7, 4, 5, 8, 5, 1, 6],
+        )
+        self.assertEqual(
+            [d["price"] for d in catalogs["wine"]],
+            [
+                620,
+                480,
+                480,
+                470,
+                530,
+                550,
+                520,
+                630,
+                630,
+                550,
+                550,
+                550,
+                99000,
+                61000,
+                18900,
+                10890,
+                11140,
+                8890,
+                9200,
+                5120,
+                5150,
+                3990,
+                3780,
+                2890,
+                5680,
+                4890,
+                5680,
+                5580,
+                4990,
+                6980,
+                8490,
+                6490,
+                9600,
+                6200,
+                9240,
+                7890,
+                14800,
+                17990,
+                4690,
+                7260,
+                7220,
+                4650,
+                8900,
+                3680,
+                4700,
+                12400,
+                8460,
+                8890,
+                6490,
+                3820,
+                3720,
+                28900,
+                16800,
+                4360,
+                14900,
+                33700,
+                7820,
+                627,
+                690,
+                550,
+                690,
+                710,
+                590,
+            ],
+        )
+        self.assertEqual(
+            [d["price"] for d in catalogs["shop"]],
+            [
+                850,
+                850,
+                900,
+                350,
+                350,
+                None,
+                600,
+                2100,
+                None,
+                700,
+                3100,
+                850,
+                950,
+                1600,
+                1400,
+                1600,
+                1200,
+                900,
+                900,
+                900,
+                900,
+                None,
+                2900,
+            ],
+        )
+        photos = set()
+        for kind, items in catalogs.items():
+            for d in items:
+                if kind == "wine":
+                    self.assertIn(d["dish"], kitchen.MENUS["k"])
+                    self.assertTrue(d.get("photo") or d["url"].startswith("https://"))
+                if kind == "shop" or "photo" in d:
+                    photo = kef_guide.ROOT / "photos" / d["photo"]
+                    self.assertTrue(photo.stat().st_size > 10000)
+                    photos.add(photo)
+                for tab in [
+                    *range(len(kef_guide.TABS[kind])),
+                    "quiz",
+                    *([3] if kind in {"rooms", "tour"} else []),
+                ]:
+                    content = kef_guide.render(kind, d, tab)
+                    doc = ElementTree.fromstring("<message>" + content + "</message>")
+                    self.assertLessEqual(
+                        len("".join(doc.itertext()).encode("utf-16-le")) // 2, 1024
+                    )
+        self.assertEqual(len(photos), 58)
+        self.assertEqual(sum("image_source" in row for row in catalogs["wine"]), 25)
+        self.assertEqual(
+            sum(row.get("photo", "").startswith("archive") for row in catalogs["wine"]),
+            10,
+        )
+        self.assertIn(23, kef_guide.select("wine", query="Gruner"))
+        self.assertIn(23, kef_guide.select("wine", query="грюнер"))
+        self.assertIn(20, kef_guide.select("wine", query="ризотто"))
+
+    async def test_wine_training(self):
+        uid = 12002
+        await self.feed(uid, kep.TRAIN)
+        result = await self.feed(uid, "рамита")
+        self.assertIn("Винная карта", str(result.reply_markup))
+        await self.press(uid, "Винная карта")
+        red = await self.press(uid, "Cabernet")
+        self.assertEqual(red.photo.path.name, "archive1.jpg")
+        self.assertIn("550 ₽", red.caption)
+        self.assertIn("смородина", red.caption)
+        self.assertIn("10 г/л", (await self.press(uid, "История", photo=True)).caption)
+        quiz = await self.press(uid, "Самопроверка", photo=True)
+        self.assertNotIn("12–14", quiz.text)
+        self.assertIn("12–14", (await self.press(uid, "Проверить себя")).caption)
+        await self.press(uid, "К списку", photo=True)
+        await self.press(uid, "Винная карта")
+        await self.press(uid, "По бокалам")
+        await self.press(uid, "Дальше")
+        await self.press(uid, "Castello Banfi")
+        self.assertIn("Ramita", str((await self.press(uid, "К списку")).reply_markup))
+        await self.feed(uid, "gimonnet")
+        card = await self.press(uid, "Pierre")
+        self.assertIn("375 мл · 10 890 ₽", card.caption)
+        self.assertIn("крабом", (await self.press(uid, "Подача", photo=True)).caption)
+        history = await self.press(uid, "История", photo=True)
+        self.assertIn("champagne-gimonnet.com", history.caption)
+        self.assertNotIn("Из учебной карточки", history.caption)
+        self.assertIn("Чист&lt;&gt;", (await self.feed(uid, "Чист<>")).text)
+        await self.feed(uid, "зяблик")
+        self.assertIn("Найдено · 0", self.out[-1].text)
+
+    async def test_kef_shop_and_tour(self):
+        uid = 12002
+        await self.feed(uid, kep.TRAIN)
+        await self.press(uid, "Витрина")
+        await self.press(uid, "Масла")
+        vinegar = await self.press(uid, "Bellei")
+        self.assertIn("Уточнить цену", vinegar.caption)
+        self.assertEqual(vinegar.photo.path.name, "p22.jpg")
+        self.assertIn(
+            "сыр", (await self.press(uid, "Как предложить", photo=True)).caption
+        )
+        oil = await self.press(uid, "Дальше", photo=True)
+        self.assertIn("2 900 ₽", oil.caption)
+        self.assertEqual(oil.photo.path.name, "p23.jpg")
+        await self.press(uid, "К обучению", photo=True)
+        await self.press(uid, "Концепция")
+        await self.press(uid, "Дом на Мойке")
+        self.assertIn("Вашингтоне", (await self.press(uid, "Подробнее")).text)
+        await self.press(uid, "К списку")
+        await self.press(uid, "Залы")
+        await self.press(uid, "Брера")
+        self.assertIn("1859", (await self.press(uid, "История места")).text)
+        await self.press(uid, "Дальше")
+        self.assertIn("Амальфи", (await self.press(uid, "Гостю")).text)
+        await self.press(uid, "Самопроверка")
+        self.assertIn("сибас", (await self.press(uid, "Проверить себя")).text.lower())
+        await self.press(uid, "Дальше")
+        self.assertIn("Браун", (await self.press(uid, "История места")).text)
+
+    async def test_kef_training_venue_boundary(self):
+        home = await self.feed(12002, kep.TRAIN)
+        other = await self.feed(12001, kep.TRAIN)
+        for label in kef_guide.TITLES.values():
+            self.assertNotIn(label, str(other.reply_markup))
+            button = next(
+                b
+                for row in home.reply_markup.inline_keyboard
+                for b in row
+                if b.text == label
+            )
+            denial = await self.feed(12001, callback=button.callback_data)
+            self.assertIn("актуальное", denial.text)
 
     def test_kitchen_materials(self):
         kep_drinks = {

@@ -17,7 +17,7 @@ from bot.content import (
     BTN_TRAINING,
     BTN_TTK,
 )
-from bot.handlers import kitchen, specials, walls
+from bot.handlers import kef_guide, kitchen, specials, walls
 from bot.handlers.classic_photos import send_reference
 from bot.handlers.venues import MENU, PAGE
 from bot.renderers.kep_cocktails import TABS, cocktail_views, family, photo_path
@@ -290,6 +290,7 @@ async def browse(ui, section, page=0, query="", style=""):
             buttons.insert(1, kitchen.CATALOG)
         elif section == "train":
             buttons.insert(1, kitchen.TRAINING)
+            buttons[2:2] = kef_guide.ENTRIES
         hint = "Напишите название или слово для поиска."
         if ui.admin:
             hint += "\nДля обновления пришлите сюда файл KEP.json."
@@ -319,6 +320,12 @@ async def browse(ui, section, page=0, query="", style=""):
             buttons.append(("families", "По семействам"))
         if section == "practice":
             hint += "\nВыберите коктейль и вспомните рецепт перед проверкой."
+        if query and group == "train" and not page:
+            guides = kef_guide.search_buttons(query)
+            if guides:
+                buttons = guides + buttons
+                hint = "Выберите раздел или найденную карточку."
+                extras = extras + guides
         if not matches and not extras:
             hint += "\nКарточек пока нет. Попробуйте другой запрос."
         if page:
@@ -490,6 +497,8 @@ async def route(ui, action, text):
         return await specials.issue_list(ui, 0)
     if action and action.startswith("bs:"):
         return await specials.route(ui, action)
+    if action and action.startswith("guide:"):
+        return await kef_guide.route(ui, action)
     if text in START:
         key = START[text]
         if key in LISTS:
@@ -581,6 +590,10 @@ async def route(ui, action, text):
             [("import", "Загрузить в КЭП"), MENU],
             doc=m.document.model_dump(mode="json"),
         )
+    if "guide" in s and text and not text.startswith("/"):
+        if len(text) > 100:
+            return await m.answer("Сократите запрос до 100 символов.")
+        return await kef_guide.listing(ui, s["guide"], query=text)
     if "plan" in s and text:
         return await specials.calculate(ui, text)
     if ui.admin and "write" in s:

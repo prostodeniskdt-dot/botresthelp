@@ -3,6 +3,7 @@ import os
 import re
 import tempfile
 import unittest
+from html import escape
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -306,7 +307,8 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
                     content = kef_guide.render(kind, d, tab)
                     doc = ElementTree.fromstring("<message>" + content + "</message>")
                     self.assertLessEqual(
-                        len("".join(doc.itertext()).encode("utf-16-le")) // 2, 1024
+                        len("".join(doc.itertext()).encode("utf-16-le")) // 2,
+                        4096 if kind == "wine" else 1024,
                     )
         self.assertEqual(len(photos), 58)
         self.assertEqual(sum("image_source" in row for row in catalogs["wine"]), 25)
@@ -325,14 +327,14 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Винная карта", str(result.reply_markup))
         await self.press(uid, "Винная карта")
         red = await self.press(uid, "Cabernet")
-        self.assertEqual(red.photo.path.name, "archive1.jpg")
-        self.assertIn("550 ₽", red.caption)
-        self.assertIn("смородина", red.caption)
-        self.assertIn("10 г/л", (await self.press(uid, "История", photo=True)).caption)
-        quiz = await self.press(uid, "Самопроверка", photo=True)
+        self.assertEqual(self.out[-2].photo.path.name, "archive1.jpg")
+        self.assertIn("550 ₽", red.text)
+        self.assertIn("смородина", red.text)
+        self.assertIn("10 г/л", (await self.press(uid, "История")).text)
+        quiz = await self.press(uid, "Самопроверка")
         self.assertNotIn("12–14", quiz.text)
-        self.assertIn("12–14", (await self.press(uid, "Проверить себя")).caption)
-        await self.press(uid, "К списку", photo=True)
+        self.assertIn("12–14", (await self.press(uid, "Проверить себя")).text)
+        await self.press(uid, "К списку")
         await self.press(uid, "Винная карта")
         await self.press(uid, "По бокалам")
         await self.press(uid, "Дальше")
@@ -340,14 +342,58 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Ramita", str((await self.press(uid, "К списку")).reply_markup))
         await self.feed(uid, "gimonnet")
         card = await self.press(uid, "Pierre")
-        self.assertIn("375 мл · 10 890 ₽", card.caption)
-        self.assertIn("крабом", (await self.press(uid, "Подача", photo=True)).caption)
-        history = await self.press(uid, "История", photo=True)
-        self.assertIn("champagne-gimonnet.com", history.caption)
-        self.assertNotIn("Из учебной карточки", history.caption)
+        self.assertIn("375 мл · 10 890 ₽", card.text)
+        self.assertIn("крабом", (await self.press(uid, "Подача")).text)
+        history = await self.press(uid, "История")
+        self.assertIn("champagne-gimonnet.com", history.text)
+        self.assertNotIn("Архив КЭФ", history.text)
         self.assertIn("Чист&lt;&gt;", (await self.feed(uid, "Чист<>")).text)
         await self.feed(uid, "зяблик")
         self.assertIn("Найдено · 0", self.out[-1].text)
+
+    def test_wine_story_content(self):
+        rows = kef_guide.CATALOGS["wine"]
+        for field in ("house", "bottle", "guest"):
+            self.assertEqual(len({d[field] for d in rows}), 63)
+        for d in rows:
+            text = kef_guide.render("wine", d, 0)
+            for field in ("house", "bottle", "guest", "estate"):
+                self.assertIn(escape(d[field]), text)
+            self.assertGreater(len(d["house"]), 180)
+            self.assertGreater(len(d["bottle"]), 180)
+            self.assertNotIn(d["guest"], kef_guide.render("wine", d, "quiz"))
+            self.assertIn(escape(d["guest"]), kef_guide.render("wine", d, 3))
+            self.assertNotIn(escape(d["house"]), kef_guide.render("wine", d, 4))
+        self.assertIn("пчел", rows[25]["house"])
+        self.assertIn("коня", rows[6]["house"])
+        self.assertIn("60% в бетоне", rows[6]["details"])
+        self.assertIn("овечк", rows[23]["bottle"])
+        self.assertIn(34, kef_guide.select("wine", query="Penpalo"))
+
+    async def test_wine_full_card_without_photo(self):
+        uid = 12002
+        await self.feed(uid, kep.TRAIN)
+        await self.press(uid, "Винная карта")
+        await self.feed(uid, "ла селия")
+        with patch(
+            "aiogram.types.Message.answer_photo",
+            new=AsyncMock(
+                side_effect=TelegramBadRequest(method=None, message="bad image")
+            ),
+        ):
+            full = await self.press(uid, "La Celia")
+        self.assertIn("Бустос", full.text)
+        self.assertIn("История бутылки", full.text)
+        self.assertIn("Как рассказать гостю", full.text)
+        self.assertTrue(full.link_preview_options.is_disabled)
+        quick = await self.press(uid, "Кратко")
+        self.assertNotIn("История бутылки", quick.text)
+        self.assertEqual((await self.press(uid, "Вся карточка")).text, full.text)
+        self.assertNotIn("sendPhoto", [r.__api_method__ for r in self.out])
+        await self.feed(uid, "Маркес де Рискаль")
+        plain = await self.press(uid, "Marqués")
+        self.assertIn("сетк", plain.text)
+        self.assertIn("сетк", (await self.press(uid, "Гостю")).text)
 
     async def test_kef_shop_and_tour(self):
         uid = 12002

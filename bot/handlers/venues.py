@@ -9,6 +9,7 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     InputMediaPhoto,
     KeyboardButton,
+    LinkPreviewOptions,
     ReplyKeyboardMarkup,
 )
 
@@ -40,6 +41,7 @@ class Screen:
         parse_mode=None,
         photo=None,
         replace_photo=False,
+        disable_preview=False,
         **state,
     ):
         token = secrets.token_hex(6)
@@ -65,6 +67,8 @@ class Screen:
         markup = InlineKeyboardMarkup(inline_keyboard=keyboard)
         v.remember(self.uid, self.bar, state)
         kwargs = {"reply_markup": markup, "parse_mode": parse_mode}
+        if disable_preview and not photo:
+            kwargs["link_preview_options"] = LinkPreviewOptions(is_disabled=True)
         if edit:
             try:
                 if photo and self.m.photo:

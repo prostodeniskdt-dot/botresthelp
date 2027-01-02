@@ -3,9 +3,12 @@
 import json
 import re
 import unicodedata
+from contextlib import suppress
 from html import escape
 from pathlib import Path
+from urllib.parse import urlsplit
 
+from aiogram.exceptions import TelegramAPIError
 from aiogram.types import FSInputFile
 
 from bot.handlers.kitchen import MENUS
@@ -35,14 +38,14 @@ ENTRIES = [(f"guide:{k}", v) for k, v in TITLES.items()]
 TRAINING = ("browse:train", "🎓 К обучению")
 HOME = [TRAINING, MENU]
 TABS = {
-    "wine": ["🍷 Вино", "📖 История", "🥂 Подача", "💬 Гостю"],
+    "wine": ["📜 Вся карточка", "📖 История", "🥂 Подача", "💬 Гостю", "🍷 Кратко"],
     "shop": ["🛍 Товар", "💬 Как предложить"],
     "tour": ["🎸 Остановка", "📖 Подробнее", "💬 Гостю"],
     "rooms": ["🇮🇹 Зал", "📖 История места", "💬 Гостю"],
 }
 HINTS = {
     "wine": "Выберите раздел или напишите название, сорт, регион или блюдо. Например, «ризотто».\n\n"
-    "Цены и форматы взяты из карты. Вкус и температура — ориентиры для обучения. Перед заказом сверьте этикетку, год, цену и объём подачи.",
+    "Сначала откроется полная карточка. Для быстрой подсказки за стойкой нажмите «Кратко». Данные об урожаях относятся к указанным образцам. Вкус и температура — ориентиры для обучения. Перед заказом сверьте этикетку, год, цену и объём подачи.",
     "shop": "Выберите полку или напишите название товара. Например, «трюфель».\n\n"
     "На карточке указана розничная цена. Перед продажей проверьте наличие и ценник. При аллергии сверьте полный состав и следы на упаковке.",
     "tour": "Пройдите от рояля к бару. Выберите одну деталь для гостя и расскажите о ней своими словами.",
@@ -63,7 +66,16 @@ def parts(kind, d):
         for k in ("title", "label", "group", "grapes", "region", "size", "style")
     ]
     if kind == "wine":
-        fields.extend([d["nose"], d["taste"], MENUS["k"][d["dish"]]["title"]])
+        fields.extend(
+            [
+                d["nose"],
+                d["taste"],
+                MENUS["k"][d["dish"]]["title"],
+                d["estate"],
+                d["house"],
+                d["bottle"],
+            ]
+        )
         if "0%" in d["title"]:
             fields.append("безалкогольное без алкоголя")
     elif kind == "shop":
@@ -115,51 +127,74 @@ def quote(text):
     return f"<blockquote>{escape(text)}</blockquote>"
 
 
+def wine_history(d):
+    title = escape(d.get("history_title", "История дома"))
+    blocks = [
+        f"<b>{title} · {escape(d['estate'])}</b>\n{escape(d['house'])}",
+        f"<b>История бутылки</b>\n{escape(d['bottle'])}",
+    ]
+    if "details" in d:
+        blocks.append("<b>Виноделие и детали выпуска</b>\n" + escape(d["details"]))
+    return "\n\n".join(blocks)
+
+
+def wine_sources(d):
+    links = []
+    if d.get("photo", "").startswith("archive"):
+        links.append("Архив КЭФ")
+    urls = ([d["url"]] if "url" in d else []) + d.get("reading", [])
+    for url in urls:
+        site = urlsplit(url).netloc.removeprefix("www.")
+        if url.lower().endswith(".pdf"):
+            site += " · PDF"
+        links.append(f'<a href="{escape(url)}">{escape(site)}</a>')
+    return "<i>Источники</i> · " + " · ".join(links)
+
+
 def wine_body(d, tab):
     dish = escape(MENUS["k"][d["dish"]]["title"])
+    style = f"{escape(d['style'])} · " if "style" in d else ""
+    identity = (
+        f"<i>{escape(d['label'])}</i>\n{style}{escape(d['region'])}\n"
+        f"<b>Сорта по карте</b> · {escape(d['grapes'])}"
+    )
+    tasting = (
+        f"<b>Глаз</b> · {escape(d['eye'])}\n"
+        f"<b>Нос</b> · {escape(d['nose'])}\n"
+        f"<b>Рот</b> · {escape(d['taste'])}"
+    )
+    pairing = f"<b>Подача</b> · {d['temp']} °C\n<b>Кухня КЭФ</b> · {dish}\n{escape(d['pitch'])}"
+    if "food" in d:
+        pairing += "\n<b>Другие сочетания</b> · " + escape(d["food"])
+    guest = "<b>Как рассказать гостю</b>\n" + quote(d["guest"])
     if tab == 0:
-        style = f"{escape(d['style'])} · " if "style" in d else ""
-        note = (
-            "\n\n<i>Фото для ориентира. Год, объём и оформление могут отличаться.</i>"
-            if "photo" in d
-            else ""
-        )
-        return (
-            f"<i>{escape(d['label'])}</i>\n{style}{escape(d['region'])}\n"
-            f"<b>Сорта по карте</b> · {escape(d['grapes'])}\n\n"
-            f"<b>Глаз</b> · {escape(d['eye'])}\n"
-            f"<b>Нос</b> · {escape(d['nose'])}\n"
-            f"<b>Рот</b> · {escape(d['taste'])}\n\n"
-            f"<b>Подача</b> · {d['temp']} °C\n<b>Кухня КЭФ</b> · {dish}{note}"
+        return "\n\n".join(
+            (identity, wine_history(d), tasting, pairing, guest, wine_sources(d))
         )
     if tab == 1:
-        text = f"<b>Что запомнить</b>\n{escape(d['story'])}"
-        if "sample" in d:
-            text += f"\n\n<b>Образец из архива</b> · {d['sample']}\nГод и крепость текущей бутылки проверьте на этикетке."
-        if "photo" in d and "image_source" not in d:
-            text += "\n\n<i>Из учебной карточки КЭФ</i>"
-        if "url" in d:
-            label = (
-                "Подробнее и источник фото"
-                if "image_source" in d
-                else "О вине, хозяйстве или стиле"
-            )
-            text += f'\n\n<a href="{escape(d["url"])}">{label}</a>'
-        return text
+        return f"{wine_history(d)}\n\n{wine_sources(d)}"
     if tab == 2:
         service = "Перед открытием покажите этикетку, согласуйте год и цену."
         if d["group"] in ("По бокалам", "Херес и порто"):
             service = "Уточните объём налива и цену по текущей карте."
-        return (
-            f"<b>Температура</b> · {d['temp']} °C\n{service}\n\n"
-            f"<b>К блюду</b>\n{dish}\n\n{escape(d['pitch'])}"
-        )
-    return f"<b>К столу · {dish}</b>\n{quote(d['pitch'])}\n\n<b>Если спросят о вкусе</b>\n{escape(d['nose'])}. {escape(d['taste'])}."
+        return f"{pairing}\n\n<i>{service}</i>"
+    if tab == 3:
+        return f"{guest}\n\n<b>К столу · {dish}</b>\n{quote(d['pitch'])}\n\n<b>Если спросят о вкусе</b>\n{escape(d['nose'])}. {escape(d['taste'])}."
+    return f"{identity}\n\n{tasting}\n\n<b>Подача</b> · {d['temp']} °C\n<b>Кухня КЭФ</b> · {dish}"
+
+
+async def send_bottle(message, d, photo):
+    """Keep the full card accessible even if Telegram rejects the image."""
+    caption = f"<b>{escape(d['title'])}</b>\n<i>Фото для ориентира. Год, объём и оформление могут отличаться.</i>"
+    if "image_source" in d:
+        caption += f'\n<a href="{escape(d["url"])}">Источник фото</a>'
+    with suppress(TelegramAPIError, OSError):
+        await message.answer_photo(photo, caption=caption, parse_mode="HTML")
 
 
 def question(kind, d):
     if kind == "wine":
-        return "Какие сорта в этом вине? Назовите два аромата, температуру подачи и блюдо из нашей кухни."
+        return "Расскажите за полминуты, кто сделал это вино и чем запоминается бутылка. Затем назовите сорт, два аромата, температуру и блюдо из нашей кухни."
     if kind == "shop":
         return "Как описать вкус, что посоветовать приготовить и сколько стоит товар?"
     return d["question"]
@@ -265,6 +300,10 @@ async def show(ui, kind, index, tab=0, edit=False):
         if "photo" in d and tab != "quiz"
         else None
     )
+    if kind == "wine" and photo:
+        if not edit:
+            await send_bottle(ui.m, d, photo)
+        photo = None
     if tab == "quiz":
         answer = {"wine": 0, "shop": 1}.get(kind, 3)
         buttons = [(f"guide:tab:{index}:{answer}", "✅ Проверить себя")]
@@ -286,6 +325,7 @@ async def show(ui, kind, index, tab=0, edit=False):
         parse_mode="HTML",
         photo=photo,
         edit=edit and bool(photo) == bool(ui.m.photo),
+        disable_preview=kind == "wine",
         guide=kind,
         criteria=criteria,
     )

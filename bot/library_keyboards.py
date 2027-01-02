@@ -20,6 +20,10 @@ def _nav_row(prefix: str, page: int, total: int, page_size: int) -> list[InlineK
 def library_home_keyboard() -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     row: list[InlineKeyboardButton] = []
+    rows.append([
+        InlineKeyboardButton(text="🍽 Кухня", callback_data="lb:food"),
+        InlineKeyboardButton(text="🎓 Обучение по кухне", callback_data="lb:food_train"),
+    ])
     for code, label in LIBRARY_SECTIONS:
         row.append(InlineKeyboardButton(text=label, callback_data=f"lb:s:{code}:0"))
         if len(row) == 2:

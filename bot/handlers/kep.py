@@ -14,16 +14,17 @@ from bot.content import (
     BTN_LIBRARY,
     BTN_LINE,
     BTN_OPENING,
+    BTN_TRAINING,
     BTN_TTK,
 )
-from bot.handlers import specials, walls
+from bot.handlers import kitchen, specials, walls
 from bot.handlers.classic_photos import send_reference
 from bot.handlers.venues import MENU, PAGE
 from bot.renderers.kep_cocktails import TABS, cocktail_views, family, photo_path
 from bot.specials import LIMIT as MANUAL_LIMIT
 from bot.venues import database
 
-TRAIN = "🎓 Обучение"
+TRAIN = BTN_TRAINING
 KEYS = [
     [specials.BUTTON],
     [BTN_OPENING, BTN_CLOSING],
@@ -285,6 +286,10 @@ async def browse(ui, section, page=0, query="", style=""):
             for k, label in sections.items()
         ]
         buttons.insert(0, specials.HOME)
+        if section == "lib":
+            buttons.insert(1, kitchen.CATALOG)
+        elif section == "train":
+            buttons.insert(1, kitchen.TRAINING)
         hint = "Напишите название или слово для поиска."
         if ui.admin:
             hint += "\nДля обновления пришлите сюда файл KEP.json."

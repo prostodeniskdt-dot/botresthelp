@@ -17,7 +17,7 @@ os.environ.setdefault("ADMIN_GROUP_CHAT_ID", "-1")
 from bot import storage, venues
 from bot.config import ADMIN_USER_IDS
 from bot.content import BTN_INVENTORY, BTN_LIBRARY, BTN_OPENING, BTN_TTK
-from bot.handlers import classic_photos, kep, specials, walls
+from bot.handlers import classic_photos, kep, kitchen, specials, walls
 from bot.main import bot, dp
 from bot.renderers.kep_cocktails import TABS, cocktail_views, photo_path
 
@@ -181,6 +181,130 @@ class TestVenues(unittest.IsolatedAsyncioTestCase):
         await self.press(12002, "Самопроверка")
         await self.press(12002, "Что означает")
         self.assertIn("Abbey Road", (await self.press(12002, "Показать")).text)
+
+    def test_kitchen_materials(self):
+        kep_drinks = {
+            r[1]
+            for r in kep.parse_cards(kep.SEED.read_bytes())
+            if r[0] in ("classic", "author", "soft")
+        }
+        source = kitchen.ROOT.parents[1] / "library_seed_data_v2.json"
+        m_drinks = {r["title"] for r in json.loads(source.read_text())["items"]}
+        photos = set()
+        for bar, count, drinks in (("m", 59, m_drinks), ("k", 29, kep_drinks)):
+            dishes = kitchen.MENUS[bar]
+            self.assertEqual(len(dishes), count)
+            self.assertEqual(len(kitchen.CASES[bar]), 10)
+            self.assertEqual(len({d["pitch"] for d in dishes.values()}), count)
+            self.assertEqual(len({d["follow"][1] for d in dishes.values()}), count)
+            for code, d in dishes.items():
+                self.assertTrue(code.startswith(bar))
+                self.assertEqual(bar == "k", "grams" in d)
+                for key in ("pair", "zero"):
+                    self.assertIn(d[key][0], drinks)
+                    self.assertTrue(d[key][1])
+                for view in [*kitchen.TABS, "reply"]:
+                    text = kitchen.card_text(d, view)
+                    doc = ElementTree.fromstring("<message>" + text + "</message>")
+                    self.assertLessEqual(
+                        len("".join(doc.itertext()).encode("utf-16-le")) // 2, 1024
+                    )
+                if "photo" in d:
+                    self.assertEqual(bar, "k")
+                    path = kitchen.ROOT / "photos" / d["photo"]
+                    self.assertTrue(path.read_bytes().startswith(b"\xff\xd8"))
+                    photos.add(path)
+        self.assertEqual(len(photos), 24)
+        self.assertIn("тартар", kitchen.MENUS["k"]["k18"]["ingredients"])
+        self.assertNotIn("кури", kitchen.MENUS["m"]["m18"]["ingredients"])
+        self.assertIn("бруснич", kitchen.MENUS["m"]["m71"]["ingredients"])
+        self.assertIn("k05", kitchen.select("k", query="говядина"))
+        self.assertIn("m38", kitchen.select("m", query="Cabernet Sauvignon"))
+
+    async def test_kitchen_catalog_and_access(self):
+        await self.feed(12002, BTN_LIBRARY)
+        header = await self.press(12002, "Кухня")
+        self.assertIn("29 блюд", header.text)
+        self.assertNotIn("Смокер", str(header.reply_markup))
+        blocked = await self.feed(
+            12001, callback=header.reply_markup.inline_keyboard[1][0].callback_data
+        )
+        self.assertEqual(blocked.__api_method__, "answerCallbackQuery")
+        denied = await self.feed(12002, callback="lb:food")
+        self.assertIn("КЭП", denied.text)
+        await self.feed(12002, BTN_LIBRARY)
+        await self.press(12002, "Кухня")
+        await self.press(12002, "Паста и ризотто")
+        card = await self.press(12002, "Качо э пепе")
+        self.assertEqual(card.photo.path.name, "k18.jpg")
+        self.assertIn("180 г", card.caption)
+        sale = await self.press(12002, "Как предложить", photo=True)
+        self.assertEqual(sale.__api_method__, "editMessageCaption")
+        self.assertIn("сырое мясо", sale.caption)
+        pair = await self.press(12002, "Пейринги", photo=True)
+        self.assertIn("House of the Rising Sun", pair.caption)
+        self.assertIn("Без алкоголя", pair.caption)
+        check = await self.press(12002, "Состав", photo=True)
+        self.assertIn("Сырая говядина", check.caption)
+        next_dish = await self.press(12002, "Следующее блюдо", photo=True)
+        self.assertIn("Грибное ризотто", next_dish.text)
+        await self.feed(12001, BTN_LIBRARY)
+        header = await self.press(12001, "Кухня")
+        self.assertIn("59 блюд", header.text)
+        self.assertNotIn("Брускетты", str(header.reply_markup))
+        await self.press(12001, "Найти блюдо")
+        missing = await self.feed(12001, "антипасти")
+        self.assertIn("Ничего", missing.text)
+        await self.feed(12001, "ребра")
+        ribs = await self.press(12001, "ореховой настойке")
+        self.assertIn("чернослив", ribs.text)
+        self.assertIn("коул-слоу", (await self.press(12001, "Состав")).text)
+        self.assertIn("Поиск", (await self.press(12001, "К списку")).text)
+        await self.press(12001, "Кухня")
+        self.assertIn(
+            "lb:food", str((await self.press(12001, "В библиотеку")).reply_markup)
+        )
+        await self.press(12001, "Кухня")
+        await self.press(12001, "Найти блюдо")
+        await self.feed(12001, callback="lb:h")
+        self.assertNotIn("food_search", venues.view(12001)[1])
+
+    async def test_kitchen_training(self):
+        for uid, group, title in [
+            (12001, "Десерты", "Меренговый"),
+            (12002, "Паста и ризотто", "Карбонара"),
+        ]:
+            await self.feed(uid, kep.TRAIN)
+            if uid == 12002:
+                await self.press(uid, "Обучение по кухне")
+            await self.press(uid, "Тренировка по блюдам")
+            await self.press(uid, group)
+            prompt = await self.press(uid, title)
+            self.assertIn("вслух", prompt.text)
+            self.assertNotIn("Если попали во вкус", prompt.text)
+            answer = await self.press(uid, "Проверить себя")
+            self.assertIn(
+                "Пример ответа", getattr(answer, "text", None) or answer.caption
+            )
+        await self.feed(12001, BTN_LIBRARY)
+        await self.press(12001, "Обучение по кухне")
+        await self.press(12001, "Проверка")
+        for i in range(10):
+            _, state = venues.view(12001)
+            case = kitchen.CASES["m"][state["deck"][0]]
+            response = await self.press(
+                12001, case["answer"] if i else case["others"][0]
+            )
+            self.assertIn(case["why"], response.text)
+            result = await self.press(
+                12001, "Следующий заказ" if i < 9 else "Мой результат"
+            )
+        self.assertIn("9 из 10", result.text)
+        await self.press(12001, "Повторить ошибки")
+        _, state = venues.view(12001)
+        self.assertEqual(len(state["deck"]), 1)
+        await self.press(12001, kitchen.CASES["m"][state["deck"][0]]["answer"])
+        self.assertIn("1 из 1", (await self.press(12001, "Мой результат")).text)
 
     def test_gallery_coverage(self):
         kep.ensure_seed()

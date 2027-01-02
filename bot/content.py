@@ -77,6 +77,7 @@ BTN_LINE = "🍸 Лайн-чек"
 BTN_TTK = "📋 ТТК"
 BTN_INVENTORY = "📋 Инвентаризация"
 BTN_LIBRARY = "📚 Библиотека"
+BTN_TRAINING = "🎓 Обучение"
 
 BTN_INVOICES = "🧾 Накладные"
 BTN_MOVE = "📦 Перемещение"

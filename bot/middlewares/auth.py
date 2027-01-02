@@ -10,7 +10,9 @@ from aiogram.types import ReplyKeyboardRemove
 
 from bot import venues as v
 from bot.config import ADMIN_USER_IDS
-from bot.handlers import kep
+from bot.content import BTN_BACK, BTN_TRAINING
+from bot.handlers import kep, kitchen
+from bot.handlers.constants import MENU_BUTTONS
 from bot.handlers.venues import Screen
 from bot.middlewares._event import user_from_event
 
@@ -79,6 +81,8 @@ class AuthMiddleware(BaseMiddleware):
                 if admin:
                     return await ui.manage(action)
                 return None
+            if action.startswith("food:"):
+                return await kitchen.route(ui, action)
             if bar == "k":
                 return await kep.route(ui, action, "")
             return None
@@ -96,9 +100,28 @@ class AuthMiddleware(BaseMiddleware):
         ):
             ui.panel = True
             return await ui.admin_text(text)
+        if bar == "m":
+            if cb and cb.data in ("lb:food", "lb:food_train"):
+                await cb.answer()
+                return await kitchen.route(
+                    ui, "food:catalog" if cb.data == "lb:food" else "food:train"
+                )
+            if text == BTN_TRAINING:
+                return await kitchen.route(ui, "food:train")
+        if (
+            state.get("food_search")
+            and state.get("venue") == bar
+            and text
+            and not text.startswith("/")
+            and text not in MENU_BUTTONS
+            and text not in (BTN_BACK, BTN_TRAINING, kep.specials.BUTTON)
+        ):
+            if len(text) > 100:
+                return await m.answer("Сократите запрос до 100 символов.")
+            return await kitchen.listing(ui, query=text)
         if bar == "k":
             return await kep.route(ui, None, text)
-        if state and not cb:
+        if state and (not cb or state.get("food_search")):
             v.remember(user.id, bar, {})
         data["membership_version"] = entry.get("version")
         return await handler(event, data)
